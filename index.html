@@ -229,6 +229,19 @@ function initAudio() {
   noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
+// Go quiet when you switch to another tab/window or pause the game
+let muted = false;
+function applyMute() {
+  if (!actx) return;
+  const quiet = document.hidden || !document.hasFocus() || state === 'paused';
+  if (quiet === muted) return;
+  muted = quiet;
+  master.gain.cancelScheduledValues(actx.currentTime);
+  master.gain.setTargetAtTime(quiet ? 0 : 0.5, actx.currentTime, 0.05);
+}
+document.addEventListener('visibilitychange', applyMute);
+addEventListener('blur', applyMute);
+addEventListener('focus', applyMute);
 function noise(dur, vol, type, f0, f1, q = 1, delay = 0) {
   if (!actx || vol <= 0.01) return; const t = actx.currentTime + delay;
   const s = actx.createBufferSource(); s.buffer = noiseBuf;
@@ -826,20 +839,24 @@ function humanInput(p, dt, frozen) {
   const k = keys, duo = humans.length === 2;
   let f = 0, s = 0, turn = 0, look = 0, fireBtn = false, sprint = false;
   if (!duo) {
+    // WASD or arrows move in all 8 directions; the mouse turns (Q/E turn too)
     f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-    s = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
-    turn = (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0);
+    s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    turn = (k.KeyQ ? 1 : 0) - (k.KeyE ? 1 : 0);
     fireBtn = mouseDown || k.Space; sprint = k.ShiftLeft || k.ShiftRight;
   } else if (p.hi === 0) {
+    // P1: WASD move in all 8 directions, mouse turns (Q/E turn too)
     f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
-    turn = (k.KeyA ? 1 : 0) - (k.KeyD ? 1 : 0);
-    s = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
+    s = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    turn = (k.KeyQ ? 1 : 0) - (k.KeyE ? 1 : 0);
     fireBtn = k.KeyF || k.Space || mouseDown;
   } else {
-    f = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0);
+    // P2: IJKL move in all 8 directions, arrows turn + look up/down
+    f = (k.KeyI ? 1 : 0) - (k.KeyK ? 1 : 0);
+    s = (k.KeyL ? 1 : 0) - (k.KeyJ ? 1 : 0);
     turn = (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0);
-    look = (k.Quote ? 1 : 0) - (k.Slash ? 1 : 0);
-    fireBtn = k.Enter || k.NumpadEnter || k.Numpad0;
+    look = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0);
+    fireBtn = k.Enter || k.ShiftRight || k.NumpadEnter || k.Numpad0;
   }
   p.yaw += turn * TURN_SPEED * dt;
   p.pitch = clamp(p.pitch + look * TURN_SPEED * 0.6 * dt, -MAX_PITCH, MAX_PITCH);
@@ -926,7 +943,7 @@ function updatePlayer(p, dt, frozen) {
   p.vel.x += (inp.mx * inp.speed - p.vel.x) * a;
   p.vel.z += (inp.mz * inp.speed - p.vel.z) * a;
   p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
-  resolveCircle(p.pos, 0.45);
+  resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
   if (inp.fire && p.fireCd <= 0) {
     if (inp.aim) fire(p, inp.aim.x, inp.aim.y, inp.aim.z);
     else {
@@ -946,7 +963,14 @@ function separatePlayers() {
   for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) {
     const a = players[i], b = players[j]; if (!a.alive || !b.alive) continue;
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
-    if (d < 0.9 && d > 1e-4) { const push = (0.9 - d) / 2; a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
+    if (d < 0.9 && d > 1e-4) {
+      // bots get out of the way of humans; two bots (or two humans) share the push
+      const overlap = 0.9 - d;
+      const wa = a.human && !b.human ? 0 : !a.human && b.human ? 1 : 0.5;
+      a.pos.x -= dx / d * overlap * wa; a.pos.z -= dz / d * overlap * wa;
+      b.pos.x += dx / d * overlap * (1 - wa); b.pos.z += dz / d * overlap * (1 - wa);
+      resolveCircle(a.pos, a.human ? 0.34 : 0.45); resolveCircle(b.pos, b.human ? 0.34 : 0.45);
+    }
   }
 }
 
@@ -979,7 +1003,7 @@ function endMatch() {
   setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden'); } }, 1200);
 }
 function goMenu() {
-  state = 'menu';
+  state = 'menu'; applyMute();
   $('end').classList.add('hidden'); $('pause').classList.add('hidden'); $('countdown').classList.add('hidden');
   hudEl.classList.add('hidden'); $('menu').classList.remove('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
@@ -987,12 +1011,12 @@ function goMenu() {
 }
 function pauseGame() {
   if (state !== 'playing' && state !== 'countdown') return;
-  pausedFrom = state; state = 'paused'; mouseDown = false;
+  pausedFrom = state; state = 'paused'; mouseDown = false; applyMute();
   $('pause').classList.remove('hidden');
 }
 function resumeGame() {
   if (state !== 'paused') return;
-  state = pausedFrom; $('pause').classList.add('hidden');
+  state = pausedFrom; $('pause').classList.add('hidden'); applyMute();
   lockPointer();
 }
 function lockPointer() {
@@ -1013,7 +1037,6 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 // The mouse / trackpad always aims for the first human (You in Solo, P1 in 2 Players)
 const LOOK_SPEEDS = { 1: 0.0013, 2: 0.0024, 3: 0.004 };
-let mouseX = -1, mouseInside = false;
 renderer.domElement.addEventListener('mousedown', e => {
   if (!humans.length || (state !== 'playing' && state !== 'countdown')) return;
   if (!pointerLocked) lockPointer();
@@ -1021,23 +1044,12 @@ renderer.domElement.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
 addEventListener('mousemove', e => {
-  mouseX = e.clientX; mouseInside = true;
   if (!humans.length || (state !== 'playing' && state !== 'countdown')) return;
   const h = humans[0], sens = LOOK_SPEEDS[settings.look] || LOOK_SPEEDS[2];
   const mx = clamp(e.movementX, -150, 150), my = clamp(e.movementY, -150, 150);
   h.yaw -= mx * sens;
   h.pitch = clamp(h.pitch - my * sens, -MAX_PITCH, MAX_PITCH);
 });
-document.addEventListener('mouseleave', () => { mouseInside = false; });
-// When the mouse isn't locked, holding the cursor near the side of your screen keeps turning you
-function edgeTurn(dt) {
-  if (pointerLocked || !mouseInside || !humans.length || mouseX < 0) return;
-  const viewW = innerWidth / humans.length, x = mouseX / viewW; // 0..1 across P1's view
-  if (x > 1) return;
-  const edge = 0.08;
-  if (x < edge) humans[0].yaw += TURN_SPEED * dt * (1 - x / edge);
-  else if (x > 1 - edge) humans[0].yaw -= TURN_SPEED * dt * ((x - (1 - edge)) / edge);
-}
 let hadLock = false;
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
@@ -1057,10 +1069,10 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
 function renderControls() {
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   $('controls').innerHTML = settings.mode === 'solo'
-    ? `<div><span class="who">Move</span> ${k('W A S D')} &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
-       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('← →')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W S')} move · Mouse look (or ${k('A D')}) · ${k('Q E')} sidestep · Click or ${k('F')} shoot</div>
-       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('↑ ↓')} move · ${k('← →')} turn · ${k("'")} / ${k('/')} look up/down · ${k('Enter')} shoot</div>
+    ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
+       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Q E')} turn, ${k('Space')} shoot)</span></div>`
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Q E')}) · Click or ${k('F')} shoot</div>
+       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
 renderControls();
@@ -1100,7 +1112,6 @@ function update(dt) {
 
   if (state === 'playing' || state === 'menu' || state === 'countdown') {
     const frozen = state === 'countdown';
-    if (state !== 'menu') edgeTurn(dt);
     for (const p of players) updatePlayer(p, dt, frozen);
     separatePlayers();
   }
