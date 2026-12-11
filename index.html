@@ -25,7 +25,7 @@
     border: 2px solid rgba(255,255,255,.16); border-radius: 22px; padding: 22px 26px; width: min(580px, 94vw);
     box-shadow: 0 20px 60px rgba(0,0,0,.45); }
   .row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-  .row label { width: 64px; font-weight: bold; opacity: .75; text-transform: uppercase; font-size: 13px; letter-spacing: 1px; }
+  .row label { width: 92px; font-weight: bold; opacity: .75; text-transform: uppercase; font-size: 13px; letter-spacing: 1px; }
   .seg { display: flex; flex: 1; gap: 8px; }
   .seg button { flex: 1; }
   button { font: inherit; cursor: pointer; border: none; border-radius: 12px; padding: 10px 12px;
@@ -124,6 +124,8 @@
       <div class="seg" data-key="size"><button data-v="1">1 v 1</button><button data-v="3" class="on">3 v 3</button><button data-v="5">5 v 5</button></div></div>
     <div class="row"><label>Time</label>
       <div class="seg" data-key="minutes"><button data-v="1">1 min</button><button data-v="2" class="on">2 min</button><button data-v="3">3 min</button></div></div>
+    <div class="row"><label>Look speed</label>
+      <div class="seg" data-key="look"><button data-v="1">Slow</button><button data-v="2" class="on">Normal</button><button data-v="3">Fast</button></div></div>
     <div class="controls" id="controls"></div>
     <button class="big" id="startBtn">START!</button>
   </div>
@@ -611,7 +613,7 @@ function burst(x, y, z, team, n = 14, power = 5) {
 //  GAME STATE
 // =====================================================================
 let state = 'menu';            // menu | countdown | playing | paused | over
-let settings = { mode: 'solo', size: 3, minutes: 2 };
+let settings = { mode: 'solo', size: 3, minutes: 2, look: 2 };
 let players = [], humans = [];
 let score = [0, 0], matchTime = 0, countdownT = 0, lastBeep = -1, pausedFrom = null;
 let clock = 0, menuAngle = 0;
@@ -831,7 +833,7 @@ function humanInput(p, dt, frozen) {
     f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
     turn = (k.KeyA ? 1 : 0) - (k.KeyD ? 1 : 0);
     s = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
-    fireBtn = k.KeyF || k.Space;
+    fireBtn = k.KeyF || k.Space || mouseDown;
   } else {
     f = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0);
     turn = (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0);
@@ -954,7 +956,7 @@ function startMatch() {
   state = 'countdown'; countdownT = 3.5; lastBeep = -1;
   $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('pause').classList.add('hidden');
   hudEl.classList.remove('hidden'); $('countdown').classList.remove('hidden');
-  if (settings.mode === 'solo') lockPointer();
+  lockPointer();
 }
 function endMatch() {
   state = 'over'; sfx.whistle();
@@ -988,7 +990,7 @@ function pauseGame() {
 function resumeGame() {
   if (state !== 'paused') return;
   state = pausedFrom; $('pause').classList.add('hidden');
-  if (settings.mode === 'solo') lockPointer();
+  lockPointer();
 }
 function lockPointer() {
   try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
@@ -1006,18 +1008,33 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
+// The mouse / trackpad always aims for the first human (You in Solo, P1 in 2 Players)
+const LOOK_SPEEDS = { 1: 0.0013, 2: 0.0024, 3: 0.004 };
+let mouseX = -1, mouseInside = false;
 renderer.domElement.addEventListener('mousedown', e => {
-  if (settings.mode !== 'solo' || (state !== 'playing' && state !== 'countdown')) return;
+  if (!humans.length || (state !== 'playing' && state !== 'countdown')) return;
   if (!pointerLocked) lockPointer();
   if (e.button === 0) mouseDown = true;
 });
 addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
 addEventListener('mousemove', e => {
-  if (!pointerLocked || humans.length !== 1 || (state !== 'playing' && state !== 'countdown')) return;
-  const h = humans[0];
-  h.yaw -= e.movementX * 0.0022;
-  h.pitch = clamp(h.pitch - e.movementY * 0.0022, -1.1, 1.1);
+  mouseX = e.clientX; mouseInside = true;
+  if (!humans.length || (state !== 'playing' && state !== 'countdown')) return;
+  const h = humans[0], sens = LOOK_SPEEDS[settings.look] || LOOK_SPEEDS[2];
+  const mx = clamp(e.movementX, -150, 150), my = clamp(e.movementY, -150, 150);
+  h.yaw -= mx * sens;
+  h.pitch = clamp(h.pitch - my * sens, -1.1, 1.1);
 });
+document.addEventListener('mouseleave', () => { mouseInside = false; });
+// When the mouse isn't locked, holding the cursor near the side of your screen keeps turning you
+function edgeTurn(dt) {
+  if (pointerLocked || !mouseInside || !humans.length || mouseX < 0) return;
+  const viewW = innerWidth / humans.length, x = mouseX / viewW; // 0..1 across P1's view
+  if (x > 1) return;
+  const edge = 0.08;
+  if (x < edge) humans[0].yaw += TURN_SPEED * dt * (1 - x / edge);
+  else if (x > 1 - edge) humans[0].yaw -= TURN_SPEED * dt * ((x - (1 - edge)) / edge);
+}
 let hadLock = false;
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
@@ -1037,9 +1054,9 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
 function renderControls() {
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   $('controls').innerHTML = settings.mode === 'solo'
-    ? `<div><span class="who">Move</span> ${k('W A S D')} &nbsp; <span class="who">Aim</span> Mouse &nbsp; <span class="who">Shoot</span> Click</div>
+    ? `<div><span class="who">Move</span> ${k('W A S D')} &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
        <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('← →')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W S')} move · ${k('A D')} turn · ${k('Q E')} sidestep · ${k('F')} shoot</div>
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W S')} move · Mouse look (or ${k('A D')}) · ${k('Q E')} sidestep · Click or ${k('F')} shoot</div>
        <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('↑ ↓')} move · ${k('← →')} turn · ${k('Enter')} shoot</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
@@ -1080,6 +1097,7 @@ function update(dt) {
 
   if (state === 'playing' || state === 'menu' || state === 'countdown') {
     const frozen = state === 'countdown';
+    if (state !== 'menu') edgeTurn(dt);
     for (const p of players) updatePlayer(p, dt, frozen);
     separatePlayers();
   }
@@ -1091,9 +1109,9 @@ function update(dt) {
     if (v.hitT > 0) { v.hitT -= dt; if (v.hitT <= 0) v.hit.classList.remove('show'); }
     if (!h.alive) v.outText.innerHTML = `by <span style="color:${TEAMS[h.killedBy.team].css}">${h.killedBy.name}</span> — back in ${Math.ceil(h.respawnT)}`;
     v.cross.style.opacity = h.alive ? 1 : 0;
-    const needHint = humans.length === 1 && !pointerLocked && state === 'playing';
+    const needHint = i === 0 && !pointerLocked && state === 'playing';
     v.hint.classList.toggle('hidden', !needHint);
-    if (needHint) v.hint.textContent = '🖱️ Click to aim with your mouse';
+    if (needHint) v.hint.textContent = '🖱️ Click in the game to lock your mouse for aiming';
   });
 }
 
