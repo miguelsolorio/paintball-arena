@@ -82,7 +82,7 @@
     text-shadow: 0 3px 0 rgba(0,0,0,.6); }
   .outText b { display: block; font-size: 64px; letter-spacing: 2px; }
   .hint { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); background: rgba(0,0,0,.6);
-    padding: 8px 14px; border-radius: 10px; font-weight: bold; white-space: nowrap; }
+    padding: 8px 14px; border-radius: 10px; font-weight: bold; max-width: 90%; text-align: center; }
 
   #countdown { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 15;
     font-family: 'Arial Black', Impact, sans-serif; font-size: 150px; text-shadow: 0 8px 0 rgba(0,0,0,.5); pointer-events: none; }
@@ -176,6 +176,9 @@ const RESPAWN_TIME = 3;       // seconds before you come back
 const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
 const EYE = 1.6;              // camera height
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
+const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
+const ROLL_SPEED = 12, ROLL_TIME = 0.5;      // C while moving left/right
+const MOVE_COOLDOWN = 0.5;                   // wait time before you can slide/roll again
 const AX = 40, AZ = 28;       // arena half-size (80 x 56)
 
 // =====================================================================
@@ -262,6 +265,8 @@ const sfx = {
   splat: v => { noise(0.22, 0.6 * v, 'lowpass', 3200, 180); tone('triangle', 320, 70, 0.14, 0.25 * v); },
   ding: () => { tone('sine', 880, 880, 0.12, 0.3); tone('sine', 1320, 1320, 0.22, 0.3, 0.08); },
   out: () => { tone('square', 420, 80, 0.55, 0.12); noise(0.35, 0.55, 'lowpass', 2500, 150); },
+  slide: () => { noise(0.55, 0.4, 'bandpass', 1400, 250, 0.7); },
+  roll: () => { noise(0.35, 0.35, 'lowpass', 900, 150); tone('sine', 130, 55, 0.2, 0.3, 0.25); },
   beep: hi => tone('square', hi ? 1040 : 660, hi ? 1040 : 660, hi ? 0.4 : 0.15, 0.12),
   whistle: () => { tone('sine', 2100, 2250, 0.25, 0.2); tone('sine', 2100, 2250, 0.7, 0.2, 0.32); },
 };
@@ -551,7 +556,9 @@ const darkMat = lam(0x2a2d34), skinMat = lam(0xf0c9a0), goggleMat = new THREE.Me
 function makeCharacter(team) {
   const t = TEAMS[team], g = new THREE.Group();
   const bodyMat = lam(t.color), helmMat = lam(t.dark);
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  // the "pivot" sits at the middle of the body so the whole character can tip back (slide) or tumble (roll)
+  const pivot = new THREE.Group(); pivot.position.y = 0.9; pivot.rotation.order = 'YXZ'; g.add(pivot); g.userData.pivot = pivot;
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y - 0.9, z); m.castShadow = true; pivot.add(m); return m; };
   g.userData.legL = add(legGeo, darkMat, -0.15, 0.25, 0);
   g.userData.legR = add(legGeo, darkMat, 0.15, 0.25, 0);
   add(bodyGeo, bodyMat, 0, 1.0, 0);
@@ -612,10 +619,11 @@ const ballMats = TEAMS.map(t => new THREE.MeshBasicMaterial({ color: t.color }))
 const balls = [], ballPool = [];
 const partGeo = new THREE.SphereGeometry(0.07, 6, 5);
 const particles = [], partPool = [];
-function burst(x, y, z, team, n = 14, power = 5) {
+const dustMat = new THREE.MeshBasicMaterial({ color: 0xe8dfc0, transparent: true, opacity: 0.8 });
+function burst(x, y, z, team, n = 14, power = 5, mat = null) {
   for (let i = 0; i < n; i++) {
     const m = partPool.pop() || (() => { const mm = new THREE.Mesh(partGeo); scene.add(mm); return mm; })();
-    m.material = ballMats[team]; m.visible = true; m.position.set(x, y, z);
+    m.material = mat || ballMats[team]; m.visible = true; m.position.set(x, y, z);
     const a = rand(0, Math.PI * 2), s = rand(0.4, 1) * power;
     m.userData.v = new THREE.Vector3(Math.cos(a) * s, rand(1.5, 4.5), Math.sin(a) * s);
     m.userData.life = rand(0.5, 0.9); m.scale.setScalar(rand(0.6, 1.6));
@@ -654,6 +662,7 @@ function placeAt(p, sp) {
   p.pos.set(sp.x, 0, sp.z); resolveCircle(p.pos, 0.45);
   p.yaw = p.team === 0 ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
   p.vel.set(0, 0, 0); p.alive = true; p.protect = SPAWN_SHIELD; p.mesh.visible = true;
+  p.move = null; p.moveCd = 0;
   p.bot.path = null; p.bot.target = null;
 }
 
@@ -742,7 +751,7 @@ function showCountdown(text) {
 // =====================================================================
 function fire(p, dx, dy, dz) {
   const len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
-  const oy = p.human ? EYE - 0.12 : 1.35;
+  const oy = p.human ? moveAmount(p).eye - 0.12 : 1.35;
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
   m.material = ballMats[p.team]; m.visible = true;
   const b = { mesh: m, owner: p, team: p.team, life: 2.5,
@@ -798,7 +807,7 @@ function updateBalls(dt) {
       for (const pl of players) {
         if (!pl.alive || pl.team === b.team) continue;
         const dx = p.x - pl.pos.x, dz = p.z - pl.pos.z;
-        if (dx * dx + dz * dz < 0.5 * 0.5 && p.y > 0 && p.y < 2.1) {
+        if (dx * dx + dz * dz < 0.5 * 0.5 && p.y > 0 && p.y < moveAmount(pl).hitH) {
           if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); }
           else splatPlayer(pl, b.owner);
           dead = true; break;
@@ -860,11 +869,47 @@ function humanInput(p, dt, frozen) {
   }
   p.yaw += turn * TURN_SPEED * dt;
   p.pitch = clamp(p.pitch + look * TURN_SPEED * 0.6 * dt, -MAX_PITCH, MAX_PITCH);
-  if (frozen) return { mx: 0, mz: 0, fire: false, speed: 0 };
+  if (frozen) { slideReq[p.hi] = false; return { mx: 0, mz: 0, fire: false, speed: 0 }; }
   const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
+  // Slide (forward) or side roll (left/right)
+  if (slideReq[p.hi]) { slideReq[p.hi] = false; startMove(p, f, s); }
+  if (p.move) {
+    const m = p.move; m.t += dt;
+    const k = m.t / m.dur;
+    if (k >= 1) { p.move = null; p.moveCd = MOVE_COOLDOWN; }
+    else {
+      const speed = m.type === 'slide' ? SLIDE_SPEED * (1 - k * 0.65) : ROLL_SPEED * (1 - k * 0.5);
+      return { mx: m.dx, mz: m.dz, fire: fireBtn, speed, snap: true };
+    }
+  }
   let mx = fw.x * f + rt.x * s, mz = fw.z * f + rt.z * s; const l = Math.hypot(mx, mz);
   if (l > 1) { mx /= l; mz /= l; }
   return { mx, mz, fire: fireBtn, speed: sprint ? SPRINT_SPEED : PLAYER_SPEED };
+}
+
+const slideReq = [false, false];
+// How much a player is leaning/spinning/dropping right now (used by the body, camera and hitbox)
+function moveAmount(p) {
+  const m = p.move;
+  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE, tilt: 0, hitH: 2.1 };
+  const k = Math.min(1, m.t / m.dur);
+  if (m.type === 'slide') {
+    const e = Math.min(1, k * 6, (1 - k) * 5); // drop fast, hold, pop back up
+    return { lean: 1.0 * e, spin: 0, drop: 0.45 * e, eye: EYE - 0.8 * e, tilt: 0.06 * e, hitH: 1.0 };
+  }
+  const arc = Math.sin(k * Math.PI);
+  return { lean: 0, spin: -m.side * k * Math.PI * 2, drop: 0.35 * arc, eye: EYE - 0.95 * arc, tilt: -m.side * 0.55 * arc, hitH: 1.0 };
+}
+function startMove(p, f, s) {
+  if (p.move || p.moveCd > 0 || (f <= 0 && s === 0)) return; // need to be moving forward or sideways
+  const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
+  const type = f > 0 && Math.abs(s) <= f ? 'slide' : 'roll';
+  let dx = fw.x * Math.max(f, 0) + rt.x * s, dz = fw.z * Math.max(f, 0) + rt.z * s;
+  if (type === 'roll') { dx = rt.x * s + fw.x * Math.max(f, 0) * 0.4; dz = rt.z * s + fw.z * Math.max(f, 0) * 0.4; }
+  const l = Math.hypot(dx, dz) || 1;
+  p.move = { type, t: 0, dur: type === 'slide' ? SLIDE_TIME : ROLL_TIME, dx: dx / l, dz: dz / l, side: s >= 0 ? 1 : -1 };
+  burst(p.pos.x, 0.15, p.pos.z, p.team, 8, 2.5, dustMat);
+  if (type === 'slide') sfx.slide(); else sfx.roll();
 }
 
 function pickGoal(p) {
@@ -939,9 +984,13 @@ function updatePlayer(p, dt, frozen) {
   }
   p.fireCd -= dt;
   const inp = p.human ? humanInput(p, dt, frozen) : (frozen ? { mx: 0, mz: 0, fire: false, speed: 0 } : botThink(p, dt));
-  const a = Math.min(1, dt * 12);
-  p.vel.x += (inp.mx * inp.speed - p.vel.x) * a;
-  p.vel.z += (inp.mz * inp.speed - p.vel.z) * a;
+  p.moveCd -= dt;
+  if (inp.snap) { p.vel.x = inp.mx * inp.speed; p.vel.z = inp.mz * inp.speed; }
+  else {
+    const a = Math.min(1, dt * 12);
+    p.vel.x += (inp.mx * inp.speed - p.vel.x) * a;
+    p.vel.z += (inp.mz * inp.speed - p.vel.z) * a;
+  }
   p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
   resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
   if (inp.fire && p.fireCd <= 0) {
@@ -954,10 +1003,14 @@ function updatePlayer(p, dt, frozen) {
   // animate
   const sp = Math.hypot(p.vel.x, p.vel.z);
   p.walk += sp * dt * 2.2;
-  const swing = Math.sin(p.walk) * Math.min(1, sp / 4) * 0.6;
+  const swing = p.move ? 0 : Math.sin(p.walk) * Math.min(1, sp / 4) * 0.6;
   p.mesh.userData.legL.rotation.x = swing; p.mesh.userData.legR.rotation.x = -swing;
-  p.mesh.position.set(p.pos.x, Math.abs(Math.sin(p.walk)) * 0.05 * Math.min(1, sp / 4), p.pos.z);
+  p.mesh.position.set(p.pos.x, p.move ? 0 : Math.abs(Math.sin(p.walk)) * 0.05 * Math.min(1, sp / 4), p.pos.z);
   p.mesh.rotation.y = p.yaw;
+  const pv = p.mesh.userData.pivot, mv = moveAmount(p);
+  pv.rotation.x = mv.lean; pv.rotation.z = mv.spin; pv.position.y = 0.9 - mv.drop;
+  // little dust trail while sliding
+  if (p.move && p.move.type === 'slide' && Math.random() < dt * 25) burst(p.pos.x, 0.1, p.pos.z, p.team, 1, 1.2, dustMat);
 }
 function separatePlayers() {
   for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) {
@@ -1029,6 +1082,10 @@ function lockPointer() {
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Quote', 'Enter'].includes(e.code) && state !== 'menu') e.preventDefault();
   keys[e.code] = true;
+  if (!e.repeat && state === 'playing') {
+    if (e.code === 'KeyC') slideReq[0] = true;
+    if (e.code === 'KeyO') slideReq[1] = true;
+  }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
     if (state === 'paused') resumeGame(); else pauseGame();
   }
@@ -1070,9 +1127,9 @@ function renderControls() {
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   $('controls').innerHTML = settings.mode === 'solo'
     ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
-       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Q E')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Q E')}) · Click or ${k('F')} shoot</div>
-       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot</div>
+       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Q E')} turn, ${k('Space')} shoot)</span></div>`
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Q E')}) · Click or ${k('F')} shoot · ${k('C')} slide/roll</div>
+       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('O')} slide/roll</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
 renderControls();
@@ -1125,7 +1182,7 @@ function update(dt) {
     v.cross.style.opacity = h.alive ? 1 : 0;
     const needHint = i === 0 && !pointerLocked && state === 'playing';
     v.hint.classList.toggle('hidden', !needHint);
-    if (needHint) v.hint.textContent = '🖱️ Click in the game to lock your mouse for aiming';
+    if (needHint) v.hint.textContent = '🖱️ Click to lock your mouse for aiming';
   });
 }
 
@@ -1134,8 +1191,9 @@ function updateCamera(h) {
   if (h.alive) {
     const sp = Math.hypot(h.vel.x, h.vel.z);
     const bob = Math.sin(h.walk * 2) * 0.04 * Math.min(1, sp / 5);
-    c.position.set(h.pos.x, EYE + bob, h.pos.z);
-    c.rotation.set(h.pitch, h.yaw, 0);
+    const mv = moveAmount(h);
+    c.position.set(h.pos.x, mv.eye + (h.move ? 0 : bob), h.pos.z);
+    c.rotation.set(h.pitch, h.yaw, mv.tilt);
   } else {
     // float up and look at where you got splatted
     c.position.x += (h.pos.x + Math.sin(h.yaw) * 4 - c.position.x) * 0.05;
