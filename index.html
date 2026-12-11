@@ -198,7 +198,8 @@ const EYE = 1.7;              // camera height
 const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
 const HIT_RADIUS = 0.65;      // how wide the paintball hit zone is around a player
 const STEP_H = 0.45;
-const CROUCH_SPEED = 3.6;     // walking speed while crouched          // how high a step you can walk up
+const CROUCH_SPEED = 3.6;     // walking speed while crouched
+const CLIMB_SPEED = 3.0;      // how fast you go up/down ladders          // how high a step you can walk up
 const TOWER_H = 4.0;          // height of the sniper tower floors
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
@@ -909,8 +910,71 @@ const FOREST_MAP = (() => {
   // invisible walls on the line
   addBox(-AX - 0.5, 0, 1, AZ * 2 + 2, 3, 'edge'); addBox(AX + 0.5, 0, 1, AZ * 2 + 2, 3, 'edge');
   addBox(0, -AZ - 0.5, AX * 2, 1, 3, 'edge'); addBox(0, AZ + 0.5, AX * 2, 1, 3, 'edge');
-  // sniper towers, taller so they reach up into the tree tops
-  addTower(-TZ, TH, TN, TD); addTower(TZ, TH, TN, TD);
+  // --- treehouse forts: a deck built around a giant tree, with a ladder up the outside ---
+  const plankTex = canvasTex(256, 256, (g, w, h) => {
+    for (let i = 0; i < 8; i++) { const y = i * h / 8; g.fillStyle = `hsl(${srand(24, 32)},${srand(35, 45)}%,${srand(30, 40)}%)`; g.fillRect(0, y, w, h / 8);
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, y, w, 2); const cut = srand(0, w); g.fillRect(cut, y, 2, h / 8);
+      for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(0,0,0,${srand(0.05, 0.15)})`; g.fillRect(0, y + srand(3, h / 8 - 3), w, 1); }
+      g.fillStyle = 'rgba(40,40,40,.8)'; for (const x of [6, w - 8]) g.fillRect(x, y + h / 16 - 1, 2, 2); } // nails
+  });
+  const plank = (rx, ry) => { const t = plankTex.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return std(0xffffff, 0.88, 0, { map: t }); };
+  const ladderWood = std(0x8a6a44, 0.85);
+  function addTreehouse(tz, H) {
+    const P = 2.6, dir = tz > 0 ? 1 : -1, zEdge = tz + dir * P, GAP = 0.75;
+    const ob = (x, z, w, dd, y0, h, extra = {}) => obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - dd / 2, maxZ: z + dd / 2, y0, h, ...extra });
+    const box = (w, h, dd, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), mat)); m.position.set(x, y, z); scene.add(m); return m; };
+    // the giant tree
+    const TH = H + 9;
+    obstacles.push({ kind: 'cyl', x: 0, z: tz, r: 0.8, h: TH });
+    const trunk = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, TH, 16), barkMat)); trunk.position.set(0, TH / 2, tz); scene.add(trunk);
+    for (let k = 0; k < 5; k++) { // roots
+      const a = k * 1.26 + 0.3, root = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 1.6, 8), barkMat));
+      root.position.set(Math.cos(a) * 0.95, 0.3, tz + Math.sin(a) * 0.95); root.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); scene.add(root);
+    }
+    for (let k = 0; k < 12; k++) { // big leafy crown above the roof
+      const a = srand(0, 6.3), r = k < 3 ? srand(0, 1) : srand(2, 4.2), m = shadowy(new THREE.Mesh(blobGeo, leafMat));
+      m.position.set(Math.cos(a) * r, H + srand(3.6, 8.5), tz + Math.sin(a) * r); m.scale.setScalar(srand(2, 3)); m.rotation.set(srand(0, 3), srand(0, 3), 0);
+      m.material = std(new THREE.Color().setHSL(srand(0.24, 0.3), srand(0.35, 0.5), srand(0.2, 0.28), 'srgb').getHex(), 0.85, 0, { flatShading: true }); scene.add(m);
+    }
+    // deck + braces down to the trunk
+    ob(0, tz, P * 2, P * 2, H - 0.2, H);
+    box(P * 2, 0.2, P * 2, plank(2, 2), 0, H - 0.1, tz);
+    for (const s of [-1, 1]) { box(P * 2, 0.24, 0.18, woodTrim, 0, H - 0.32, tz + s * (P - 0.1)); box(0.18, 0.24, P * 2, woodTrim, s * (P - 0.1), H - 0.32, tz); }
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const b = box(0.16, 0.16, 3.2, woodTrim, sx * 1.35, H - 1.45, tz + sz * 1.35);
+      b.lookAt(sx * 2.3, H - 0.35, tz + sz * 2.3);
+    }
+    // chest-high plank walls (cover), with a gap at the ladder
+    const wall = (x, z, w, dd) => {
+      ob(x, z, w, dd, H, H + RAIL_H);
+      box(w, RAIL_H, dd, plank(Math.max(w, dd) / 2.5, 0.5), x, H + RAIL_H / 2, z);
+      box(w + 0.06, 0.09, dd + 0.1, woodTrim, x, H + RAIL_H + 0.04, z);
+    };
+    wall(0, tz - dir * (P - 0.06), P * 2, 0.12);
+    for (const s of [-1, 1]) wall(s * (P - 0.06), tz, 0.12, P * 2);
+    const segW = P - GAP;
+    for (const s of [-1, 1]) wall(s * (GAP + segW / 2), zEdge - dir * 0.06, segW, 0.12);
+    // little peaked roof on 4 posts
+    const RY = H + 2.5;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (P - 0.15), z = tz + sz * (P - 0.15);
+      ob(x, z, 0.2, 0.2, H - 0.2, RY); box(0.2, RY - H, 0.2, woodTrim, x, (H + RY) / 2, z);
+    }
+    ob(0, tz, P * 2 + 0.8, P * 2 + 0.8, RY - 0.1, RY + 1.1);
+    for (const s of [-1, 1]) { const r = box(P * 2 + 0.8, 0.12, P + 0.75, plank(2.2, 1.2), 0, RY + 0.55, tz + s * (P + 0.4) / 2); r.rotation.x = s * 0.5; }
+    box(P * 2 + 0.9, 0.16, 0.16, woodTrim, 0, RY + 1.0, tz);
+    // the ladder (walk into it and keep going forward to climb)
+    const LZ = zEdge + dir * 0.08, LTOP = H + 1.15;
+    ob(0, zEdge + dir * 0.05, 1.0, 0.1, 0, H - 0.5, { noBall: true });
+    for (const s of [-1, 1]) box(0.07, LTOP, 0.07, ladderWood, s * 0.42, LTOP / 2, LZ);
+    for (let y = 0.3; y < H + 0.05; y += 0.38) box(0.84, 0.05, 0.06, ladderWood, 0, y, LZ);
+    TOWERS.push({
+      tz, h: H, dir, zEdge, foot: { x: 0, z: zEdge + dir * 1.9 }, mid: { x: 0, z: zEdge + dir * 0.6 }, entry: { x: 0, z: zEdge - dir * 0.9 },
+      ladder: { x: 0, z0: zEdge, z1: zEdge + dir * 1.25, top: H + 0.02, dir },
+      spot: () => { const a = rand(0, Math.PI * 2); return { x: Math.cos(a) * 1.8, z: tz + Math.sin(a) * 1.8 }; },
+    });
+  }
+  addTreehouse(-TZ, TH); addTreehouse(TZ, TH);
   scene.children.slice(mark).forEach(o => forestGroup.add(o));
   const map = { obs: obstacles.slice(), towers: TOWERS.slice(), fog: [0xb7c7b0, 25, 160] };
   obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
@@ -2026,7 +2090,7 @@ function botThink(p, dt) {
     } else if (Math.hypot(T.foot.x - p.pos.x, T.foot.z - p.pos.z) < 1.2 || (p.pos.y > 0.2 && Math.abs(p.pos.x) < STAIR_W / 2 + 0.2)) {
       // at the bottom of the stairs (or already on them): climb
       mm.phase = 'climb'; mm.i = p.pos.y > 0.2 ? 1 : 0; mm.t = 20;
-      mm.pts = [T.foot, T.mid, T.entry, { x: rand(-1.3, 1.3), z: T.tz + rand(-1.1, 1.1) }];
+      mm.pts = [T.foot, T.mid, T.entry, T.spot ? T.spot() : { x: rand(-1.3, 1.3), z: T.tz + rand(-1.1, 1.1) }];
     }
   }
   if (b.mission && (b.mission.phase === 'go' || b.mission.phase === 'climb')) {
@@ -2042,6 +2106,16 @@ function botThink(p, dt) {
   return { mx, mz, fire: !!aim, aim, speed };
 }
 
+// Is this player on (or right at) a treehouse ladder?
+function ladderAt(p) {
+  for (const T of TOWERS) {
+    const L = T.ladder; if (!L) continue;
+    const extra = p.pos.y > 0.3 ? 0.6 : 0.05; // up in the air: grab on even if you stepped a bit too far out
+    const zIn = L.dir > 0 ? p.pos.z >= L.z0 && p.pos.z <= L.z1 + extra : p.pos.z <= L.z0 && p.pos.z >= L.z1 - extra;
+    if (zIn && Math.abs(p.pos.x - L.x) < 0.6 && p.pos.y < L.top + 0.1) return L;
+  }
+  return null;
+}
 function updatePlayer(p, dt, frozen) {
   if (!p.alive) {
     // falling-down animation, then sink away before respawning
@@ -2074,7 +2148,19 @@ function updatePlayer(p, dt, frozen) {
   resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
   // walk up stairs / stand on the tower, or fall if there's nothing under you
   const fl = floorAt(p.pos.x, p.pos.z, p.pos.y);
-  if (fl >= p.pos.y - STEP_H) { p.pos.y = fl; p.vy = 0; }
+  const lad = ladderAt(p);
+  let toward = lad ? -(inp.mz * lad.dir) : 0; // moving toward the tree = climb up
+  if (lad && !p.human) toward = p.bot.mission && p.bot.mission.phase === 'climb' ? 1 : -1; // bots only go up when they mean to
+  p.climbing = !!lad && (p.pos.y > fl + 0.01 || toward > 0.3);
+  if (p.climbing) {
+    p.vy = 0;
+    if (toward > 0.3) p.pos.y = Math.min(lad.top, p.pos.y + CLIMB_SPEED * dt);
+    else if (toward < -0.3) p.pos.y = Math.max(fl, p.pos.y - CLIMB_SPEED * dt);
+    // hang on: stay on the ladder until you reach the bottom (or step onto the deck at the top)
+    p.pos.x = clamp(p.pos.x, lad.x - 0.25, lad.x + 0.25);
+    p.pos.z = lad.dir > 0 ? Math.min(p.pos.z, lad.z1) : Math.max(p.pos.z, lad.z1);
+    p.vel.x *= 0.5; p.walk += CLIMB_SPEED * dt * 2.2 * Math.abs(toward);
+  } else if (fl >= p.pos.y - STEP_H) { p.pos.y = fl; p.vy = 0; }
   else { p.vy = (p.vy || 0) - 20 * dt; p.pos.y = Math.max(fl, p.pos.y + p.vy * dt); }
   p.visY = (p.visY || 0) + (p.pos.y - (p.visY || 0)) * Math.min(1, dt * 14); // smooth for the eyes
   if (inp.fire && p.fireCd <= 0 && !p.carrying) {
