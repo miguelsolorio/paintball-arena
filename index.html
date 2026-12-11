@@ -70,6 +70,21 @@
     font-weight: bold; font-size: 18px; font-family: 'Arial Black', Impact, sans-serif; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
   .kills { position: absolute; right: 14px; bottom: 14px; background: rgba(0,0,0,.55); padding: 7px 14px;
     border-radius: 10px; font-size: 18px; font-weight: bold; }
+  /* sniper scope (right-click) */
+  .scope { position: absolute; inset: 0; pointer-events: none; opacity: 0; overflow: hidden; }
+  .lens { position: absolute; left: 50%; top: 50%; height: 86%; aspect-ratio: 1; max-width: 96%; transform: translate(-50%, -50%); border-radius: 50%;
+    box-shadow: 0 0 0 200vmax #07080a, inset 0 0 60px 28px rgba(0,0,0,.85), inset 0 0 0 6px #111;
+    background: radial-gradient(circle at 35% 28%, rgba(170,210,255,.10), transparent 40%); }
+  .lens .thin { position: absolute; background: rgba(10,10,10,.9); }
+  .lens .thin.h { left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; }
+  .lens .thin.v { top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; }
+  .lens .post { position: absolute; background: #0a0a0a; }
+  .lens .post.t { left: 50%; top: 0; width: 7px; height: 32%; margin-left: -3.5px; }
+  .lens .post.b { left: 50%; bottom: 0; width: 7px; height: 32%; margin-left: -3.5px; }
+  .lens .post.l { top: 50%; left: 0; height: 7px; width: 32%; margin-top: -3.5px; }
+  .lens .post.r { top: 50%; right: 0; height: 7px; width: 32%; margin-top: -3.5px; }
+  .lens .dot { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%;
+    background: #ff2a2a; box-shadow: 0 0 6px 2px rgba(255,40,40,.8); }
   .hitmark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -190%); font-family: 'Arial Black', Impact;
     font-size: 26px; color: #ffe14d; text-shadow: 0 2px 0 #000; opacity: 0; transition: opacity .4s; }
   .hitmark.show { opacity: 1; transition: none; }
@@ -199,6 +214,7 @@ const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
 const HIT_RADIUS = 0.65;      // how wide the paintball hit zone is around a player
 const STEP_H = 0.45;
 const CROUCH_SPEED = 3.6;     // walking speed while crouched
+const SCOPE_SPEED = 3.0;      // walking speed while looking through the scope
 const CLIMB_SPEED = 3.0;      // how fast you go up/down ladders          // how high a step you can walk up
 const TOWER_H = 4.0;          // height of the sniper tower floors
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
@@ -1631,7 +1647,7 @@ function placeAt(p, sp) {
   p.move = null; p.moveCd = 0;
   p.bot.path = null; p.bot.target = null; p.bot.mission = null; p.bot.cover = null;
   p.crouch = p.crouchT = 0; p.flinch = 0; p.meshYaw = p.yaw;
-  if (p.human) crouchOn[p.hi] = false; // stand up again after respawning
+  if (p.human) { crouchOn[p.hi] = false; scopeOn[p.hi] = false; p.zoom = 0; } // stand up + unscope after respawning
   p.mesh.userData.marks.forEach(m => m.visible = false);
 }
 
@@ -1690,6 +1706,8 @@ function buildViews() {
     v.style.left = duo ? (i * 50) + '%' : '0'; v.style.width = duo ? '50%' : '100%';
     const t = TEAMS[h.team];
     v.innerHTML = `
+      <div class="scope"><div class="lens"><div class="thin h"></div><div class="thin v"></div>
+        <div class="post t"></div><div class="post b"></div><div class="post l"></div><div class="post r"></div><div class="dot"></div></div></div>
       <div class="cross"></div><div class="hitmark">SPLAT! +1</div>
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
       <div class="kills">Splats: <span>0</span></div>
@@ -1699,7 +1717,7 @@ function buildViews() {
     views.push({
       el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
-      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), cross: v.querySelector('.cross'), hitT: 0,
+      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
     });
   });
 }
@@ -1806,7 +1824,7 @@ function showCountdown(text) {
 // =====================================================================
 function fire(p, dx, dy, dz) {
   const len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
-  const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 : 1.35);
+  const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 * (1 - (p.zoom || 0)) : 1.35); // scoped: shoots exactly at the dot
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
   m.material = ballMats[p.team]; m.visible = true;
   const b = { mesh: m, owner: p, team: p.team, life: 2.5,
@@ -1931,6 +1949,8 @@ function humanInput(p, dt, frozen) {
   }
   p.yaw += turn * TURN_SPEED * dt;
   p.pitch = clamp(p.pitch + look * TURN_SPEED * 0.6 * dt, -MAX_PITCH, MAX_PITCH);
+  p.scoped = scopeOn[p.hi] && !p.move && p.alive;           // right-click scope
+  p.zoom = (p.zoom || 0) + ((p.scoped ? 1 : 0) - (p.zoom || 0)) * Math.min(1, dt * 12);
   p.crouchT = crouch && !p.move ? 1 : 0; // tap to crouch, tap again to stand: smaller target, lower view, slower walk
   if (frozen) { slideReq[p.hi] = false; return { mx: 0, mz: 0, fire: false, speed: 0 }; }
   const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
@@ -1947,7 +1967,9 @@ function humanInput(p, dt, frozen) {
   }
   let mx = fw.x * f + rt.x * s, mz = fw.z * f + rt.z * s; const l = Math.hypot(mx, mz);
   if (l > 1) { mx /= l; mz /= l; }
-  return { mx, mz, fire: fireBtn, speed: crouch ? CROUCH_SPEED : sprint ? SPRINT_SPEED : PLAYER_SPEED };
+  let speed = crouch ? CROUCH_SPEED : sprint ? SPRINT_SPEED : PLAYER_SPEED;
+  if (p.scoped) speed = Math.min(speed, SCOPE_SPEED); // walk slowly while scoped in
+  return { mx, mz, fire: fireBtn, speed };
 }
 
 const slideReq = [false, false];
@@ -2231,7 +2253,7 @@ function updatePlayer(p, dt, frozen) {
   if (inp.fire && p.fireCd <= 0 && !p.carrying) {
     if (inp.aim) fire(p, inp.aim.x, inp.aim.y, inp.aim.z);
     else {
-      const sp = 0.012, y = p.yaw + rand(-sp, sp), pt = p.pitch + rand(-sp, sp);
+      const sp = 0.012 * (1 - (p.zoom || 0)), y = p.yaw + rand(-sp, sp), pt = p.pitch + rand(-sp, sp); // scoped = dead-on accurate
       fire(p, -Math.sin(y) * Math.cos(pt), Math.sin(pt), -Math.cos(y) * Math.cos(pt));
     }
   }
@@ -2331,15 +2353,24 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 // The mouse / trackpad always aims for the first human (You in Solo, P1 in 2 Players)
 const LOOK_SPEEDS = { 1: 0.0013, 2: 0.0024, 3: 0.004 };
+const scopeOn = [false, false]; let scopeHold = false, scopeAt = 0;
 renderer.domElement.addEventListener('mousedown', e => {
   if (!humans.length || (state !== 'playing' && state !== 'countdown')) return;
   if (!pointerLocked) lockPointer();
   if (e.button === 0) mouseDown = true;
+  if (e.button === 2) { // right-click: hold to scope, or quick-click to stay scoped until the next right-click
+    if (scopeOn[0]) { scopeOn[0] = false; scopeHold = false; }
+    else { scopeOn[0] = true; scopeHold = true; scopeAt = performance.now(); }
+  }
 });
-addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
+addEventListener('mouseup', e => {
+  if (e.button === 0) mouseDown = false;
+  if (e.button === 2 && scopeHold) { scopeHold = false; if (performance.now() - scopeAt > 280) scopeOn[0] = false; }
+});
+addEventListener('contextmenu', e => { if (state !== 'menu') e.preventDefault(); });
 addEventListener('mousemove', e => {
   if (!humans.length || (state !== 'playing' && state !== 'countdown')) return;
-  const h = humans[0], sens = LOOK_SPEEDS[settings.look] || LOOK_SPEEDS[2];
+  const h = humans[0], sens = (LOOK_SPEEDS[settings.look] || LOOK_SPEEDS[2]) * (1 - 0.62 * (h.zoom || 0)); // steadier aim when scoped
   const mx = clamp(e.movementX, -150, 150), my = clamp(e.movementY, -150, 150);
   h.yaw -= mx * sens;
   h.pitch = clamp(h.pitch - my * sens, -MAX_PITCH, MAX_PITCH);
@@ -2368,8 +2399,8 @@ function renderControls() {
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
   $('controls').innerHTML = settings.mode === 'solo'
     ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
-       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (tap on/off) &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · ${k('Q')} crouch · ${k('C')} slide/roll</div>
+       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (tap on/off) &nbsp; <span class="who">Scope</span> Right-click &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · Right-click scope · ${k('Q')} crouch · ${k('C')} slide/roll</div>
        <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('U')} crouch · ${k('O')} slide/roll</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
@@ -2422,7 +2453,9 @@ function update(dt) {
     const v = views[i]; if (!v) return;
     if (v.hitT > 0) { v.hitT -= dt; if (v.hitT <= 0) v.hit.classList.remove('show'); }
     if (!h.alive) v.outText.innerHTML = `by <span style="color:${TEAMS[h.killedBy.team].css}">${h.killedBy.name}</span> — back in ${Math.ceil(h.respawnT)}`;
-    v.cross.style.opacity = h.alive ? 1 : 0;
+    const z = h.alive ? (h.zoom || 0) : 0;
+    v.cross.style.opacity = h.alive ? 1 - z : 0;
+    v.scope.style.opacity = z < 0.35 ? 0 : Math.min(1, (z - 0.35) / 0.45);
     let note = '';
     if (game === 'ctf' && h.alive) {
       const mine = ctf[h.team];
@@ -2454,7 +2487,7 @@ function updateCamera(h) {
   }
   // your arms + marker: bob while running, kick back when you shoot
   const vm = vmGroups[h.hi]; if (!vm) return;
-  vm.visible = h.alive;
+  vm.visible = h.alive && (h.zoom || 0) < 0.5; // gun goes away when you look through the scope
   vm.userData.recoil *= 0.8;
   const sp = Math.hypot(h.vel.x, h.vel.z), k = h.move ? 0 : Math.min(1, sp / 6);
   vm.position.set(Math.cos(h.walk) * 0.014 * k, -Math.abs(Math.sin(h.walk)) * 0.018 * k - (h.move ? 0.05 : 0), vm.userData.recoil);
@@ -2477,12 +2510,13 @@ function render() {
   humans.forEach((hu, i) => {
     updateCamera(hu);
     const c = cams[hu.hi];
-    c.aspect = vw / h; c.fov = n === 2 ? 70 : 75; c.updateProjectionMatrix();
+    const baseFov = n === 2 ? 70 : 75;
+    c.aspect = vw / h; c.fov = baseFov + (24 - baseFov) * (hu.alive ? hu.zoom || 0 : 0); c.updateProjectionMatrix();
     renderer.setViewport(i * vw, 0, vw, h); renderer.setScissor(i * vw, 0, vw, h);
     if (i === 0) renderer.shadowMap.needsUpdate = true; // shadows once per frame
     renderer.render(scene, c);
     // draw your own arms + marker on top
-    if (hu.alive && vmGroups[hu.hi]) {
+    if (hu.alive && vmGroups[hu.hi] && vmGroups[hu.hi].visible) {
       const vc = vmCams[hu.hi]; vc.aspect = vw / h; vc.updateProjectionMatrix();
       renderer.autoClear = false; renderer.clearDepth();
       renderer.render(vmScenes[hu.hi], vc);
