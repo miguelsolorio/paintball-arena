@@ -814,24 +814,98 @@ const FOREST_MAP = (() => {
   const trunkGeo = new THREE.CylinderGeometry(0.62, 1, 1, 9); trunkGeo.translate(0, 0.5, 0);
   const coneGeo = new THREE.ConeGeometry(1, 1, 10); coneGeo.translate(0, 0.5, 0);
   const blobGeo = new THREE.IcosahedronGeometry(1, 1);
-  const T = { trunks: [], cones: [], blobs: [] };
-  const d = new THREE.Object3D(), col = new THREE.Color();
+  const T = { trunks: [] };
+  const d = new THREE.Object3D(), col = new THREE.Color(), _v = new THREE.Vector3();
+  // ---------- realistic foliage: lots of little leaf "cards" with drawn leaves on them ----------
+  const leafTex = (() => { const t = new THREE.CanvasTexture(makeCanvas(256, 256, (g, w) => {
+    g.strokeStyle = '#3d2b1a'; g.lineWidth = 2;
+    for (let i = 0; i < 7; i++) { const a = rand(0, 6.3); g.beginPath(); g.moveTo(w / 2, w / 2); g.quadraticCurveTo(w / 2 + Math.cos(a + 0.4) * 40, w / 2 + Math.sin(a + 0.4) * 40, w / 2 + Math.cos(a) * 100, w / 2 + Math.sin(a) * 100); g.stroke(); } // twigs
+    for (let i = 0; i < 120; i++) {
+      const a = rand(0, 6.3), r = Math.sqrt(Math.random()) * 104, x = w / 2 + Math.cos(a) * r, y = w / 2 + Math.sin(a) * r, L = rand(13, 22), W = L * rand(0.42, 0.55);
+      g.save(); g.translate(x, y); g.rotate(a + rand(-0.9, 0.9));
+      const lt = rand(24, 44); g.fillStyle = `hsl(${rand(78, 112)},${rand(38, 62)}%,${lt}%)`;
+      g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -W, L / 2, 0); g.quadraticCurveTo(0, W, -L / 2, 0); g.fill();
+      g.fillStyle = `hsla(${rand(70, 100)},60%,${lt + 14}%,.55)`; g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -W, L / 2, 0); g.quadraticCurveTo(0, -W * 0.2, -L / 2, 0); g.fill(); // sunlit side
+      g.strokeStyle = `hsla(90,40%,${lt - 12}%,.8)`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-L / 2, 0); g.lineTo(L / 2, 0); g.stroke(); // vein
+      g.restore();
+    } })); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; })();
+  const needleTex = (() => { const t = new THREE.CanvasTexture(makeCanvas(256, 128, (g, w, h) => {
+    // solid tapered branch shape underneath, so it stays visible from far away
+    g.fillStyle = '#1f3a1c'; g.beginPath(); g.moveTo(0, h / 2 - 10);
+    for (let x = 0; x <= w; x += 16) g.lineTo(x, h / 2 - (1 - x / w * 0.75) * rand(26, 36));
+    for (let x = w; x >= 0; x -= 16) g.lineTo(x, h / 2 + (1 - x / w * 0.75) * rand(26, 36));
+    g.closePath(); g.fill();
+    const twig = (x0, y0, ang, len, n, nl0) => {
+      g.strokeStyle = '#4a3523'; g.lineWidth = 3; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + Math.cos(ang) * len, y0 + Math.sin(ang) * len); g.stroke();
+      for (let i = 0; i < n; i++) { const t = i / n, px = x0 + Math.cos(ang) * len * t, py = y0 + Math.sin(ang) * len * t, nl = (1 - t * 0.55) * rand(nl0 * 0.8, nl0 * 1.2);
+        for (const sd of [-1, 1]) { g.strokeStyle = `hsl(${rand(100, 128)},${rand(35, 55)}%,${rand(20, 38)}%)`; g.lineWidth = rand(2.4, 3.4);
+          const na = ang + sd * rand(0.5, 1.0) + 0.3; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke(); } }
+    };
+    for (let i = 0; i < 12; i++) { const x = rand(10, w - 60), sd = i % 2 ? 1 : -1; twig(x, h / 2, sd * rand(0.45, 0.9), rand(25, 50) * (1 - x / w * 0.6), 14, 12); }
+    twig(2, h / 2, 0, w - 8, 46, 20);                                       // main branch, base on the left
+  })); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; })();
+  const foliageMat = map => { const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }); return m; };
+  const depthMat = map => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45 });
+  const leafCardGeo = new THREE.PlaneGeometry(1, 1);
+  const needleCardGeo = new THREE.PlaneGeometry(1, 0.5); needleCardGeo.translate(0.5, 0, 0); needleCardGeo.rotateX(-Math.PI / 2);
+  const F = { leaves: [], needles: [], cores: [], coneCores: [] }; // [matrix, color]
+  const push = (list, c) => list.push([d.matrix.clone(), c.clone()]);
+  const tint = (k = 1) => col.setRGB(srand(0.8, 1.05) * k, srand(0.85, 1.08) * k, srand(0.7, 0.95) * k);
+  // a round clump of leaves: dark inside, leaf cards all over the outside
+  function leafCluster(cx, cy, cz, r, cards = 10, k = 1) {
+    cards = Math.round(cards * 1.6);
+    d.position.set(cx, cy, cz); d.rotation.set(srand(0, 3), srand(0, 3), 0); d.scale.set(r * 0.5, r * 0.42, r * 0.5); d.updateMatrix();
+    push(F.cores, col.setHSL(srand(0.22, 0.27), 0.5, 0.17 * k, 'srgb'));
+    for (let i = 0; i < cards; i++) {
+      const u = srand(-0.35, 1), a = srand(0, 6.3), q = Math.sqrt(1 - u * u);
+      _v.set(Math.cos(a) * q, u * 0.8, Math.sin(a) * q);
+      const rad = r * srand(0.35, 0.6);
+      d.position.set(cx + _v.x * rad, cy + _v.y * rad, cz + _v.z * rad);
+      d.scale.setScalar(r * srand(1.2, 1.6)); d.rotation.set(0, 0, 0);
+      d.lookAt(d.position.x + _v.x + srand(-0.5, 0.5), d.position.y + _v.y + srand(-0.2, 0.6), d.position.z + _v.z + srand(-0.5, 0.5)); d.rotateZ(srand(0, 6.3));
+      d.updateMatrix(); push(F.leaves, tint(k));
+    }
+  }
+  // one layer of a pine tree: a dark cone with needle branches sticking out and drooping
+  function pineLayer(x, y, z, w, h, n = 10, k = 1) {
+    n = Math.round(n * 1.4);
+    d.position.set(x, y, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(w * 0.35, h * 0.85, w * 0.35); d.updateMatrix();
+    push(F.coneCores, col.setHSL(srand(0.3, 0.35), 0.45, 0.13 * k, 'srgb'));
+    const a0 = srand(0, 6.3);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i * Math.PI * 2 / n + srand(-0.2, 0.2);
+      d.position.set(x, y + h * srand(0.3, 0.45), z); d.rotation.set(srand(-1.0, 1.0), a, -srand(0.3, 0.65), 'YZX');
+      d.scale.set(w * srand(0.95, 1.15), 1, w * srand(1.1, 1.4)); d.updateMatrix(); push(F.needles, tint(k));
+    }
+  }
+  function buildFoliage() {
+    const mk = (geo, mat, list, depth) => {
+      if (!list.length) return;
+      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach(([mx, c], i) => { m.setMatrixAt(i, mx); m.setColorAt(i, c); });
+      m.castShadow = true; m.receiveShadow = true; if (depth) m.customDepthMaterial = depth; scene.add(m);
+    };
+    mk(blobGeo, std(0xffffff, 0.95), F.cores); mk(coneGeo, std(0xffffff, 0.95), F.coneCores);
+    mk(leafCardGeo, foliageMat(leafTex), F.leaves, depthMat(leafTex));
+    mk(needleCardGeo, foliageMat(needleTex), F.needles, depthMat(needleTex));
+  }
   const tree = (x, z, inField) => {
     const pine = srand(0, 1) < 0.55, s = srand(0.85, 1.25), r = (pine ? 0.32 : 0.4) * s * (inField ? 1.2 : 1);
     const H = (pine ? srand(12, 16) : srand(10, 13)) * s;
     T.trunks.push([x, z, r, H * (pine ? 0.75 : 0.62)]);
     if (inField) obstacles.push({ kind: 'cyl', x, z, r: r + 0.08, h: H });
+    const k = srand(0.85, 1.1), far = !inField && Math.max(Math.abs(x) - AX, Math.abs(z) - AZ) > 22; // far-away trees get fewer cards
     if (pine) {
-      const base = inField ? srand(3.6, 4.6) : srand(1.5, 3), layers = 5;
-      for (let k = 0; k < layers; k++) {
-        const t = k / layers, y = base + t * (H - base) * 0.82, w = (1 - t * 0.78) * srand(2.1, 2.7) * s;
-        T.cones.push([x, y, z, w, (H - base) * 0.34, srand(0.3, 0.38), srand(0.3, 0.5), srand(0.16, 0.24)]);
+      const base = inField ? srand(3.6, 4.6) : srand(1.5, 3), layers = far ? 5 : 6;
+      for (let L = 0; L < layers; L++) {
+        const t = L / layers, y = base + t * (H - base) * 0.84, w = (1 - t * 0.8) * srand(2.1, 2.7) * s;
+        pineLayer(x, y, z, w, (H - base) * 0.3, far ? 7 : 10, k);
       }
     } else {
       const top = H * 0.62;
-      for (let k = 0; k < 7; k++) {
-        const a = srand(0, 6.3), rr = k ? srand(1.2, 2.4) * s : 0;
-        T.blobs.push([x + Math.cos(a) * rr, top + srand(-0.6, 2.4) * s, z + Math.sin(a) * rr, srand(1.8, 2.6) * s, srand(0.2, 0.3), srand(0.35, 0.55), srand(0.2, 0.32)]);
+      for (let c = 0; c < 7; c++) {
+        const a = srand(0, 6.3), rr = c ? srand(1.2, 2.4) * s : 0;
+        leafCluster(x + Math.cos(a) * rr, top + srand(-0.4, 2.4) * s, z + Math.sin(a) * rr, srand(1.7, 2.4) * s, far ? 6 : 10, k);
       }
     }
   };
@@ -848,12 +922,7 @@ const FOREST_MAP = (() => {
   }
   const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, T.trunks.length);
   T.trunks.forEach(([x, z, r, h], i) => { d.position.set(x, 0, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(r, h, r); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix); });
-  const leafMat = std(0xffffff, 0.85, 0, { flatShading: true });
-  const cones = new THREE.InstancedMesh(coneGeo, leafMat, T.cones.length);
-  T.cones.forEach(([x, y, z, w, h, hu, sa, l], i) => { d.position.set(x, y, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(w, h, w); d.updateMatrix(); cones.setMatrixAt(i, d.matrix); cones.setColorAt(i, col.setHSL(hu, sa, l, 'srgb')); });
-  const blobs = new THREE.InstancedMesh(blobGeo, leafMat, T.blobs.length);
-  T.blobs.forEach(([x, y, z, r, hu, sa, l], i) => { d.position.set(x, y, z); d.rotation.set(srand(0, 3), srand(0, 3), 0); d.scale.set(r, r * 0.8, r); d.updateMatrix(); blobs.setMatrixAt(i, d.matrix); blobs.setColorAt(i, col.setHSL(hu, sa, l, 'srgb')); });
-  for (const m of [trunks, cones, blobs]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  trunks.castShadow = trunks.receiveShadow = true; scene.add(trunks);
 
   // --- log piles (low cover: crouch behind them!) ---
   const logGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
@@ -883,12 +952,8 @@ const FOREST_MAP = (() => {
   const bushes = [];
   for (let i = 0; i < 26; i++) { const p = place(1.2, 30); if (p) for (const sx of [1, -1]) bushes.push([p.x * sx, p.z, srand(0.7, 1.1)]); }
   for (let i = 0; i < 260; i++) { const x = srand(-AX - 30, AX + 30), z = srand(-AZ - 25, AZ + 25); if (Math.abs(x) > AX + 0.6 || Math.abs(z) > AZ + 0.6) bushes.push([x, z, srand(0.8, 1.4)]); }
-  const bush = new THREE.InstancedMesh(blobGeo, leafMat, bushes.length * 4); let bn = 0;
-  for (const [x, z, s] of bushes) for (let k = 0; k < 4; k++) {
-    d.position.set(x + srand(-0.5, 0.5) * s, srand(0.35, 0.7) * s, z + srand(-0.5, 0.5) * s); d.rotation.set(srand(0, 3), srand(0, 3), 0); d.scale.setScalar(srand(0.55, 0.8) * s); d.updateMatrix();
-    bush.setMatrixAt(bn, d.matrix); bush.setColorAt(bn++, col.setHSL(srand(0.22, 0.3), srand(0.35, 0.55), srand(0.17, 0.27), 'srgb'));
-  }
-  bush.castShadow = bush.receiveShadow = true; scene.add(bush);
+  for (const [x, z, s] of bushes) for (let c = 0; c < 2; c++)
+    leafCluster(x + srand(-0.4, 0.4) * s, srand(0.45, 0.65) * s, z + srand(-0.4, 0.4) * s, srand(0.7, 0.9) * s, 7, srand(0.75, 0.95));
   // ferns + grass on the forest floor
   {
     const N = 4500, ferns = new THREE.InstancedMesh(tuftGeo(7), std(0xffffff, 0.95, 0, { vertexColors: true, side: THREE.DoubleSide }), N); let n = 0;
@@ -931,10 +996,9 @@ const FOREST_MAP = (() => {
       const a = k * 1.26 + 0.3, root = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 1.6, 8), barkMat));
       root.position.set(Math.cos(a) * 0.95, 0.3, tz + Math.sin(a) * 0.95); root.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); scene.add(root);
     }
-    for (let k = 0; k < 12; k++) { // big leafy crown above the roof
-      const a = srand(0, 6.3), r = k < 3 ? srand(0, 1) : srand(2, 4.2), m = shadowy(new THREE.Mesh(blobGeo, leafMat));
-      m.position.set(Math.cos(a) * r, H + srand(3.6, 8.5), tz + Math.sin(a) * r); m.scale.setScalar(srand(2, 3)); m.rotation.set(srand(0, 3), srand(0, 3), 0);
-      m.material = std(new THREE.Color().setHSL(srand(0.24, 0.3), srand(0.35, 0.5), srand(0.2, 0.28), 'srgb').getHex(), 0.85, 0, { flatShading: true }); scene.add(m);
+    for (let k = 0; k < 11; k++) { // big leafy crown, kept up above the roof so no leaves end up inside the fort
+      const a = srand(0, 6.3), rr = k < 3 ? srand(0, 1) : srand(2.2, 4.2), r = srand(1.9, 2.5);
+      leafCluster(Math.cos(a) * rr, H + 4.3 + r * 0.9 + srand(0, 2.2), tz + Math.sin(a) * rr, r, 12);
     }
     // deck + braces down to the trunk
     ob(0, tz, P * 2, P * 2, H - 0.2, H);
@@ -975,6 +1039,7 @@ const FOREST_MAP = (() => {
     });
   }
   addTreehouse(-TZ, TH); addTreehouse(TZ, TH);
+  buildFoliage();
   scene.children.slice(mark).forEach(o => forestGroup.add(o));
   const map = { obs: obstacles.slice(), towers: TOWERS.slice(), fog: [0xb7c7b0, 25, 160] };
   obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
