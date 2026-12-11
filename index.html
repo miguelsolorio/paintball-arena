@@ -195,7 +195,8 @@ const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
 const EYE = 1.7;              // camera height
 const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
 const HIT_RADIUS = 0.65;      // how wide the paintball hit zone is around a player
-const STEP_H = 0.45;          // how high a step you can walk up
+const STEP_H = 0.45;
+const CROUCH_SPEED = 3.6;     // walking speed while crouched          // how high a step you can walk up
 const TOWER_H = 4.0;          // height of the sniper tower floors
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
@@ -1597,29 +1598,30 @@ function updateParticles(dt) {
 // =====================================================================
 function humanInput(p, dt, frozen) {
   const k = keys, duo = humans.length === 2;
-  let f = 0, s = 0, turn = 0, look = 0, fireBtn = false, sprint = false;
+  let f = 0, s = 0, turn = 0, look = 0, fireBtn = false, sprint = false, crouch = false;
   if (!duo) {
-    // WASD or arrows move in all 8 directions; the mouse turns (Q/E turn too)
+    // WASD or arrows move in all 8 directions; the mouse turns (Z/X turn too); hold Q to crouch
     f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-    turn = (k.KeyQ ? 1 : 0) - (k.KeyE ? 1 : 0);
-    fireBtn = mouseDown || k.Space; sprint = k.ShiftLeft || k.ShiftRight;
+    turn = (k.KeyZ ? 1 : 0) - (k.KeyX ? 1 : 0);
+    fireBtn = mouseDown || k.Space; sprint = k.ShiftLeft || k.ShiftRight; crouch = k.KeyQ;
   } else if (p.hi === 0) {
-    // P1: WASD move in all 8 directions, mouse turns (Q/E turn too)
+    // P1: WASD move in all 8 directions, mouse turns (Z/X turn too), Q crouches
     f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
     s = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
-    turn = (k.KeyQ ? 1 : 0) - (k.KeyE ? 1 : 0);
-    fireBtn = k.KeyF || k.Space || mouseDown;
+    turn = (k.KeyZ ? 1 : 0) - (k.KeyX ? 1 : 0);
+    fireBtn = k.KeyF || k.Space || mouseDown; crouch = k.KeyQ;
   } else {
     // P2: IJKL move in all 8 directions, arrows turn + look up/down
     f = (k.KeyI ? 1 : 0) - (k.KeyK ? 1 : 0);
     s = (k.KeyL ? 1 : 0) - (k.KeyJ ? 1 : 0);
     turn = (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0);
     look = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0);
-    fireBtn = k.Enter || k.ShiftRight || k.NumpadEnter || k.Numpad0;
+    fireBtn = k.Enter || k.ShiftRight || k.NumpadEnter || k.Numpad0; crouch = k.KeyU;
   }
   p.yaw += turn * TURN_SPEED * dt;
   p.pitch = clamp(p.pitch + look * TURN_SPEED * 0.6 * dt, -MAX_PITCH, MAX_PITCH);
+  p.crouchT = crouch && !p.move ? 1 : 0; // hold to crouch: smaller target, lower view, slower walk
   if (frozen) { slideReq[p.hi] = false; return { mx: 0, mz: 0, fire: false, speed: 0 }; }
   const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
   // Slide (forward) or side roll (left/right)
@@ -1635,14 +1637,14 @@ function humanInput(p, dt, frozen) {
   }
   let mx = fw.x * f + rt.x * s, mz = fw.z * f + rt.z * s; const l = Math.hypot(mx, mz);
   if (l > 1) { mx /= l; mz /= l; }
-  return { mx, mz, fire: fireBtn, speed: sprint ? SPRINT_SPEED : PLAYER_SPEED };
+  return { mx, mz, fire: fireBtn, speed: crouch ? CROUCH_SPEED : sprint ? SPRINT_SPEED : PLAYER_SPEED };
 }
 
 const slideReq = [false, false];
 // How much a player is leaning/spinning/dropping right now (used by the body, camera and hitbox)
 function moveAmount(p) {
   const m = p.move;
-  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE, tilt: 0, hitH: 2.25 };
+  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE - 0.62 * (p.crouch || 0), tilt: 0, hitH: 2.25 };
   const k = Math.min(1, m.t / m.dur);
   if (m.type === 'slide') {
     const e = Math.min(1, k * 6, (1 - k) * 5); // drop fast, hold, pop back up
@@ -1755,7 +1757,7 @@ function botThink(p, dt) {
     for (const e of players) {
       if (e.team === p.team || !e.alive) continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-      if (d < (b.rush ? 22 : 46) && d < bd && losClear(p.pos.x, p.pos.y + 1.5, p.pos.z, e.pos.x, e.pos.y + (e.pos.y > 1 ? 1.85 : 1.6), e.pos.z)) { best = e; bd = d; }
+      if (d < (b.rush ? 22 : 46) && d < bd && losClear(p.pos.x, p.pos.y + 1.5, p.pos.z, e.pos.x, e.pos.y + (e.pos.y > 1 ? 1.85 : 1.6) - 0.65 * (e.crouch || 0), e.pos.z)) { best = e; bd = d; }
     }
     if (best !== b.target) { if (best) b.react = b.role === 'defend' && game === 'ctf' ? rand(0.7, 1.1) : rand(0.35, 0.75); b.target = best; }
     b.ctfTick = true;
@@ -2030,9 +2032,9 @@ function renderControls() {
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
   $('controls').innerHTML = settings.mode === 'solo'
     ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
-       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Q E')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Q E')}) · Click or ${k('F')} shoot · ${k('C')} slide/roll</div>
-       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('O')} slide/roll</div>
+       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (hold) &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · ${k('Q')} crouch · ${k('C')} slide/roll</div>
+       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('U')} crouch · ${k('O')} slide/roll</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
 renderControls();
