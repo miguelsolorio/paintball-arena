@@ -695,7 +695,7 @@ function findPath(sx, sz, gx, gz) {
 }
 
 // =====================================================================
-//  CHARACTERS (human bodies with full-face dirt-bike helmets)
+//  CHARACTERS (human bodies with full-face paintball masks)
 // =====================================================================
 const MAT = {
   pants: std(0x2b2f37, 0.92), shoe: std(0x1b1c20, 0.7), sole: std(0xd9d9d9, 0.85), glove: std(0x17181b, 0.6),
@@ -805,19 +805,75 @@ function makeCharacter(team) {
   const rHand = gun.position.clone().add(gun.userData.grip), lHand = gun.position.clone().add(gun.userData.foregrip);
   makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), tm.jersey, true);
   makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), tm.jersey, true);
-  // full-face dirt-bike helmet
+  // full-face paintball mask
   const head = new THREE.Group(); head.position.y = 0.58; spine.add(head);
-  mk(G.shell, tm.helmet, head, 0, 0.15, 0.01).scale.set(1, 1.05, 1.12);
-  const stripe = mk(G.stripe, tm.stripe, head, 0, 0.15, 0.01, false); stripe.rotation.y = Math.PI / 2; stripe.scale.set(1.12, 1.05, 1);
-  mk(G.peak, tm.trim, head, 0, 0.27, -0.17).rotation.x = -0.18;
-  mk(G.gogFrame, MAT.strap, head, 0, 0.165, -0.15, false);
-  mk(G.lens, MAT.lens, head, 0, 0.165, -0.182, false);
-  const strap = mk(G.strap, MAT.strap, head, 0, 0.165, 0.01, false); strap.rotation.x = Math.PI / 2; strap.scale.set(1.01, 1.13, 1);
-  const chin = mk(G.chin, tm.trim, head, 0, 0.045, -0.14); chin.rotation.z = Math.PI / 2; chin.scale.set(1, 1, 1.35);
-  mk(G.vent, MAT.vent, head, 0, 0.045, -0.205, false);
+  buildMask(head, tm);
   scene.add(root);
   root.userData = { pivot, body, hips, spine, head, legs, hipYaw: 0 };
   return root;
+}
+// ---------- Paintball mask: big wraparound lens, colored frame + visor, vented face guard ----------
+const MASK = {
+  smoke: std(0x5a5046, 0.4, 0.2, { side: THREE.DoubleSide }),     // dark smoky mask body
+  lens: std(0x0b0c10, 0.04, 0.9, { envMapIntensity: 2.6, side: THREE.DoubleSide }), // tinted mirror lens
+  slot: std(0x040404, 0.95),
+};
+const MG = {
+  skull: new THREE.SphereGeometry(0.14, 24, 18),
+  lens: new THREE.CylinderGeometry(0.17, 0.162, 0.112, 36, 1, true, Math.PI - 1.18, 2.36),
+  frameTop: new THREE.CylinderGeometry(0.183, 0.174, 0.03, 36, 1, true, Math.PI - 1.32, 2.64),
+  brim: new THREE.CylinderGeometry(0.191, 0.183, 0.016, 36, 1, true, Math.PI - 1.12, 2.24),
+  frameBot: new THREE.CylinderGeometry(0.172, 0.168, 0.02, 36, 1, true, Math.PI - 1.22, 2.44),
+  guard: new THREE.CylinderGeometry(0.17, 0.118, 0.13, 36, 1, true, Math.PI - 1.3, 2.6),
+  chin: new THREE.CylinderGeometry(0.118, 0.118, 0.012, 36, 1, false, Math.PI - 1.3, 2.6),
+  ridge: new THREE.BoxGeometry(0.05, 0.125, 0.05),
+  ear: new THREE.CylinderGeometry(0.17, 0.166, 0.1, 10, 1, true, -0.32, 0.64),
+  slot: new THREE.BoxGeometry(0.011, 0.048, 0.012),
+  earSlot: new THREE.BoxGeometry(0.008, 0.06, 0.01),
+  bar: new THREE.BoxGeometry(0.016, 0.085, 0.014),
+  strap: new THREE.TorusGeometry(0.148, 0.012, 6, 32),
+};
+const ZS = 1.12; // masks are a bit longer front-to-back than wide
+function buildMask(head, tm) {
+  const add = (geo, mat, x, y, z, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; head.add(m); return m; };
+  const onSurface = (theta, r, y) => new THREE.Vector3(r * Math.sin(theta), y, r * Math.cos(theta) * ZS);
+  // head (wrapped in a team-colored headwrap) + strap
+  add(MG.skull, tm.trim, 0, 0.15, 0.02, true).scale.set(1, 1.08, 1.12);
+  const strap = add(MG.strap, MAT.strap, 0, 0.175, 0.03); strap.rotation.x = Math.PI / 2; strap.scale.set(1.04, 1.12, 1);
+  // lens + frame
+  add(MG.lens, MASK.lens, 0, 0.18, 0, true).scale.z = ZS;
+  add(MG.frameTop, tm.helmet, 0, 0.25, 0, true).scale.z = ZS;
+  add(MG.brim, tm.helmet, 0, 0.268, 0, true).scale.z = ZS;
+  add(MG.frameBot, tm.helmet, 0, 0.122, 0).scale.z = ZS;
+  // vented face guard that tapers down to the chin
+  add(MG.guard, MASK.smoke, 0, 0.048, 0, true).scale.z = ZS;
+  add(MG.chin, MASK.smoke, 0, -0.017, 0).scale.z = ZS;
+  const ridge = add(MG.ridge, MASK.smoke, 0, 0.05, -0.16, true); ridge.rotation.set(-0.5, Math.PI / 4, 0);
+  const ridgeLine = add(MG.bar, tm.helmet, 0, 0.058, -0.186); ridgeLine.rotation.x = -0.5; ridgeLine.scale.set(0.6, 1.1, 0.6);
+  for (const s of [-1, 1]) {
+    // colored frame down the sides of the lens
+    const fp = onSurface(Math.PI + s * 1.2, 0.172, 0.185);
+    const side = add(MG.bar, tm.helmet, fp.x, fp.y, fp.z, true); side.rotation.set(0, Math.PI + s * 1.2, s * 0.15); side.scale.set(1.6, 1.75, 1.2);
+    // colored cheek stripes
+    const bp = onSurface(Math.PI + s * 0.8, 0.156, 0.07);
+    const bar = add(MG.bar, tm.helmet, bp.x, bp.y, bp.z); bar.rotation.set(0, Math.PI + s * 0.8, s * 0.55);
+    // breathing slots on the cheeks
+    for (let i = 0; i < 4; i++) {
+      const th = Math.PI + s * (0.32 + i * 0.13), y = 0.045 + (i % 2) * 0.008;
+      const r = 0.118 + ((y + 0.017) / 0.13) * 0.052 + 0.004;
+      const p = onSurface(th, r, y), sl = add(MG.slot, MASK.slot, p.x, p.y, p.z);
+      sl.rotation.set(0, th, s * 0.35);
+    }
+    // vented ear pieces
+    const ear = add(MG.ear, MASK.smoke, 0, 0.165, 0, true); ear.rotation.y = s * Math.PI / 2;
+    for (let j = 0; j < 4; j++) {
+      const th = s * Math.PI / 2 + (j - 1.5) * 0.09, p = onSurface(th, 0.172, 0.165);
+      p.z /= ZS; // ear pieces are round, not stretched
+      const sl = add(MG.earSlot, MASK.slot, p.x, p.y, p.z); sl.rotation.set(0, th, 0.5 * s);
+    }
+    const ep = onSurface(s * Math.PI / 2 - s * 0.3, 0.172, 0.165); ep.z /= ZS;
+    const earBar = add(MG.bar, tm.helmet, ep.x, ep.y, ep.z); earBar.rotation.set(0, s * Math.PI / 2 - s * 0.3, 0); earBar.scale.y = 1.15;
+  }
 }
 function setLayer(obj, l) { obj.traverse(o => o.layers.set(l)); }
 
