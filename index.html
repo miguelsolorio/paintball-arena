@@ -49,7 +49,7 @@
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
   #scorebar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex;
     border-radius: 14px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.4); font-family: 'Arial Black', Impact, sans-serif; z-index: 3; }
-  #scorebar .s { padding: 6px 18px; font-size: 28px; min-width: 74px; text-align: center; }
+  #scorebar .s { padding: 6px 18px; font-size: 28px; min-width: 74px; text-align: center; white-space: nowrap; }
   #scoreB { background: #2f7bff; }
   #scoreR { background: #ff3b3b; }
   #timer { background: rgba(10,14,25,.85); padding: 6px 16px; font-size: 26px; min-width: 100px; text-align: center; }
@@ -84,6 +84,16 @@
   .hint { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); background: rgba(0,0,0,.6);
     padding: 8px 14px; border-radius: 10px; font-weight: bold; max-width: 90%; text-align: center; }
 
+  #ctfBar { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 3; }
+  #ctfBar .chip { background: rgba(0,0,0,.6); padding: 3px 10px; border-radius: 8px; font-size: 13px; font-weight: bold; white-space: nowrap; }
+  #hud.ctf #feed { top: 96px; }
+  .flagNote { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); background: rgba(0,0,0,.65);
+    padding: 8px 16px; border-radius: 12px; font-weight: bold; font-size: 17px; white-space: nowrap; }
+  #banner { position: fixed; left: 0; right: 0; top: 26%; text-align: center; z-index: 14; pointer-events: none;
+    font-family: 'Arial Black', Impact, sans-serif; font-size: clamp(40px, 7vw, 78px); text-shadow: 0 6px 0 rgba(0,0,0,.5);
+    opacity: 0; transition: opacity .5s; }
+  #banner.show { opacity: 1; transition: none; animation: pop .35s ease-out; }
+  .rules { font-size: 14px; line-height: 1.5; opacity: .9; margin: -2px 0 12px; padding: 8px 12px; border-radius: 10px; background: rgba(0,0,0,.22); }
   #countdown { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 15;
     font-family: 'Arial Black', Impact, sans-serif; font-size: 150px; text-shadow: 0 8px 0 rgba(0,0,0,.5); pointer-events: none; }
   .pop { animation: pop .35s ease-out; }
@@ -108,17 +118,22 @@
 
 <div id="hud" class="hidden">
   <div id="scorebar"><div class="s" id="scoreB">0</div><div id="timer">2:00</div><div class="s" id="scoreR">0</div></div>
+  <div id="ctfBar" class="hidden"><div class="chip" id="chipB"></div><div class="chip" id="chipR"></div></div>
   <div id="feed"></div>
   <div id="views"></div>
   <div id="divider" class="hidden"></div>
 </div>
 
 <div id="countdown" class="hidden"></div>
+<div id="banner"></div>
 
 <div id="menu" class="screen">
   <h1 class="title"><span class="b">PAINT</span><span class="r">BALL</span><small>ARENA</small></h1>
   <div class="panel">
-    <div class="row"><label>Mode</label>
+    <div class="row"><label>Game</label>
+      <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button></div></div>
+    <div class="rules" id="rules"></div>
+    <div class="row"><label>Players</label>
       <div class="seg" data-key="mode"><button data-v="solo" class="on">Solo vs Bots</button><button data-v="duo">2 Players</button></div></div>
     <div class="row"><label>Teams</label>
       <div class="seg" data-key="size"><button data-v="1">1 v 1</button><button data-v="3" class="on">3 v 3</button><button data-v="5">5 v 5</button></div></div>
@@ -174,6 +189,8 @@ const FIRE_DELAY = 0.22;      // seconds between your shots
 const BALL_SPEED = 42;        // paintball speed
 const GRAVITY = 5;            // paintball drop
 const RESPAWN_TIME = 3;       // seconds before you come back
+const CAPS_TO_WIN = 3;         // Capture the Flag: first team to this many captures wins
+const CARRY_BOOST = 1.2;      // flag carriers run this much faster (but can't shoot)
 const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
 const EYE = 1.7;              // camera height
 const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
@@ -273,6 +290,9 @@ const sfx = {
   slide: () => { noise(0.55, 0.4, 'bandpass', 1400, 250, 0.7); },
   roll: () => { noise(0.35, 0.35, 'lowpass', 900, 150); tone('sine', 130, 55, 0.2, 0.3, 0.25); },
   beep: hi => tone('square', hi ? 1040 : 660, hi ? 1040 : 660, hi ? 0.4 : 0.15, 0.12),
+  flagTake: v => { tone('triangle', 520, 520, 0.12, 0.3 * v); tone('triangle', 780, 780, 0.18, 0.3 * v, 0.1); },
+  flagReturn: v => { tone('triangle', 780, 780, 0.12, 0.28 * v); tone('triangle', 520, 520, 0.2, 0.28 * v, 0.1); },
+  capture: () => { [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, i === 3 ? 0.5 : 0.14, 0.11, i * 0.12)); },
   whistle: () => { tone('sine', 2100, 2250, 0.25, 0.2); tone('sine', 2100, 2250, 0.7, 0.2, 0.32); },
 };
 function volAt(x, z) {
@@ -614,6 +634,31 @@ TEAMS.forEach((t, i) => {
   flag.geometry.translate(1.2, 0, 0); flag.position.set(s * 38.5, 5.2, 0); flag.castShadow = true;
   scene.add(flag); flags.push(flag);
 });
+
+// Capture the Flag: flags you can pick up and carry
+const ctf = TEAMS.map((t, i) => {
+  const s = i === 0 ? -1 : 1, home = { x: s * 36.5, z: 0 };
+  const g = new THREE.Group();
+  const pole = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 8), std(0xd8dde4, 0.3, 0.8)));
+  pole.position.y = 1.05; g.add(pole);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), std(0xf2c230, 0.3, 0.6)); knob.position.y = 2.12; g.add(knob);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.6, 8, 1), std(t.mat, 0.8, 0, { side: THREE.DoubleSide, emissive: t.mat, emissiveIntensity: 0.25 }));
+  cloth.geometry.translate(0.5, 0, 0); cloth.position.y = 1.75; cloth.castShadow = true; g.add(cloth);
+  // a see-through light beam so you can always find the flag
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 40, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: t.color, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = 20; g.add(beam);
+  g.position.set(home.x, 0, home.z); scene.add(g);
+  const pad = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.3, 48), std(t.color, 0.6, 0, { transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(home.x, 0.008, home.z); scene.add(pad);
+  return { team: i, home, mesh: g, cloth, pad, state: 'home', carrier: null, pos: new THREE.Vector3(home.x, 0, home.z) };
+});
+function ctfReset(on) {
+  for (const f of ctf) {
+    f.state = 'home'; f.carrier = null; f.pos.set(f.home.x, 0, f.home.z);
+    f.mesh.visible = on; f.pad.visible = on;
+  }
+}
 
 // Trees & hills outside the arena
 {
@@ -1102,7 +1147,8 @@ function burst(x, y, z, team, n = 14, power = 5, mat = null) {
 //  GAME STATE
 // =====================================================================
 let state = 'menu';            // menu | countdown | playing | paused | over
-let settings = { mode: 'solo', size: 3, minutes: 2, look: 2 };
+let settings = { game: 'manhunt', mode: 'solo', size: 3, minutes: 2, look: 2 };
+let game = 'manhunt';           // which game is being played right now
 let players = [], humans = [];
 let score = [0, 0], matchTime = 0, countdownT = 0, lastBeep = -1, pausedFrom = null;
 let clock = 0, menuAngle = 0;
@@ -1113,7 +1159,7 @@ function makePlayer(team, name, humanIndex) {
   const p = {
     team, name, human: humanIndex >= 0, hi: humanIndex,
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0,
-    alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, fireCd: 0, walk: 0, killedBy: null,
+    alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, caps: 0, carrying: null, fireCd: 0, walk: 0, killedBy: null,
     mesh: makeCharacter(team),
     bot: { think: 0, repath: 0, path: null, pi: 0, target: null, react: 0, strafe: 1, strafeT: 0, stuckT: 0, flank: rand(-8, 8), lastPos: { x: 0, z: 0 } },
   };
@@ -1145,6 +1191,9 @@ function splatsReset() { for (const s of splats) scene.remove(s); splats.length 
 
 function setupMatch(cfg) {
   clearWorld();
+  game = cfg.game || 'manhunt';
+  ctfReset(game === 'ctf');
+  hudEl.classList.toggle('ctf', game === 'ctf'); $('ctfBar').classList.toggle('hidden', game !== 'ctf');
   const n = cfg.size;
   score = [0, 0]; matchTime = cfg.minutes * 60;
   for (let team = 0; team < 2; team++) {
@@ -1155,6 +1204,7 @@ function setupMatch(cfg) {
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
       else name = BOT_NAMES[team][botIdx++];
       const p = makePlayer(team, name, hi);
+      if (hi < 0) { p.bot.role = botIdx === 2 ? 'defend' : 'attack'; } // one guard per team, everyone else attacks
       placeAt(p, spawnPoint(team, i, n));
       p.protect = 0;
       players.push(p);
@@ -1186,18 +1236,19 @@ function buildViews() {
       <div class="cross"></div><div class="hitmark">SPLAT! +1</div>
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
       <div class="kills">Splats: <span>0</span></div>
-      <div class="hint hidden"></div>
+      <div class="hint hidden"></div><div class="flagNote hidden"></div>
       <div class="out"><img src="${splatImg[1 - h.team]}"><div class="outText"><b>SPLAT!</b><span></span></div></div>`;
     viewsEl.appendChild(v);
     views.push({
       el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
-      hint: v.querySelector('.hint'), cross: v.querySelector('.cross'), hitT: 0,
+      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), cross: v.querySelector('.cross'), hitT: 0,
     });
   });
 }
 function updateScoreHUD() {
-  $('scoreB').textContent = score[0]; $('scoreR').textContent = score[1];
+  const ic = game === 'ctf' ? '🚩 ' : '';
+  $('scoreB').textContent = ic + score[0]; $('scoreR').textContent = ic + score[1];
   humans.forEach((h, i) => { if (views[i]) views[i].kills.textContent = h.kills; });
 }
 function fmtTime(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
@@ -1209,6 +1260,86 @@ function addFeed(killer, victim) {
   while (feedEl.children.length > 4) feedEl.lastChild.remove();
   setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 500); }, 3500);
 }
+function announce(html) {
+  if (state === 'menu') return;
+  const d = document.createElement('div'); d.className = 'feedItem'; d.innerHTML = html;
+  feedEl.prepend(d);
+  while (feedEl.children.length > 4) feedEl.lastChild.remove();
+  setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 500); }, 3500);
+}
+let bannerTimer = null;
+function showBanner(text, color) {
+  const b = $('banner'); b.textContent = text; b.style.color = color;
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('show'), 2200);
+}
+const teamTxt = i => `<span style="color:${TEAMS[i].css}">${TEAMS[i].name}</span>`;
+const nameTxt = p => `<span style="color:${TEAMS[p.team].css}">${p.name}</span>`;
+
+// ---------- Capture the Flag rules ----------
+function dropFlag(p) {
+  const f = p.carrying; if (!f) return;
+  p.carrying = null; f.carrier = null; f.state = 'dropped';
+  f.pos.set(p.pos.x, p.pos.y, p.pos.z);
+  announce(`${nameTxt(p)} dropped the ${teamTxt(f.team)} flag!`);
+}
+function updateCTF(dt) {
+  for (const f of ctf) {
+    if (f.state === 'carried') {
+      const c = f.carrier;
+      f.pos.set(c.pos.x, c.pos.y, c.pos.z);
+    } else {
+      for (const p of players) {
+        if (!p.alive || Math.hypot(p.pos.x - f.pos.x, p.pos.z - f.pos.z) > 1.3 || Math.abs(p.pos.y - f.pos.y) > 1.5) continue;
+        if (p.team !== f.team && !p.carrying) { // grab it!
+          f.state = 'carried'; f.carrier = p; p.carrying = f; p.protect = 0; p.mesh.visible = true;
+          announce(`${nameTxt(p)} took the ${teamTxt(f.team)} flag!`);
+          sfx.flagTake(humans.some(h => h.team === p.team) ? 1 : 0.7);
+          break;
+        }
+        if (p.team === f.team && f.state === 'dropped') { // your own flag on the ground: send it home
+          f.state = 'home'; f.pos.set(f.home.x, 0, f.home.z);
+          announce(`${nameTxt(p)} returned the ${teamTxt(f.team)} flag`);
+          sfx.flagReturn(1);
+          break;
+        }
+      }
+    }
+  }
+  // scoring: bring their flag to your base while your own flag is home
+  for (const p of players) {
+    const f = p.carrying; if (!f || !p.alive) continue;
+    const mine = ctf[p.team];
+    if (mine.state === 'home' && Math.hypot(p.pos.x - mine.home.x, p.pos.z - mine.home.z) < 2.3) {
+      p.carrying = null; f.carrier = null; f.state = 'home'; f.pos.set(f.home.x, 0, f.home.z);
+      score[p.team]++; p.caps++;
+      updateScoreHUD(); sfx.capture();
+      announce(`${nameTxt(p)} CAPTURED the ${teamTxt(f.team)} flag!`);
+      showBanner(`${TEAMS[p.team].name} SCORES!`, TEAMS[p.team].css);
+      if (score[p.team] >= CAPS_TO_WIN && state === 'playing') { endMatch(); return; }
+    }
+  }
+}
+function updateFlagVisuals() {
+  for (const f of ctf) {
+    if (!f.mesh.visible) continue;
+    const m = f.mesh;
+    if (f.state === 'carried') { // on the carrier's back
+      const c = f.carrier, fw = fwdOf(c.yaw);
+      m.position.set(c.pos.x - fw.x * 0.32, (c.visY || 0) + 0.45, c.pos.z - fw.z * 0.32);
+      m.rotation.set(0, c.yaw + Math.PI / 2, 0.12);
+    } else {
+      m.position.copy(f.pos); m.rotation.set(0, clock * 0.6, f.state === 'dropped' ? 0.35 : 0);
+    }
+    f.cloth.rotation.y = Math.sin(clock * 3 + f.team) * 0.35;
+  }
+  const chip = i => {
+    const f = ctf[i];
+    return `${teamTxt(i)} flag: ` + (f.state === 'home' ? '✅ safe' : f.state === 'dropped' ? '⚠️ dropped' : `🏃 taken by ${nameTxt(f.carrier)}`);
+  };
+  if (game === 'ctf') { $('chipB').innerHTML = chip(0); $('chipR').innerHTML = chip(1); }
+}
+
 function showCountdown(text) {
   const c = $('countdown'); c.textContent = text; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
 }
@@ -1235,7 +1366,8 @@ function fire(p, dx, dy, dz) {
 function splatPlayer(victim, shooter) {
   victim.alive = false; victim.respawnT = RESPAWN_TIME; victim.deaths++; victim.killedBy = shooter;
   victim.mesh.visible = false;
-  shooter.kills++; score[shooter.team]++;
+  shooter.kills++; if (game !== 'ctf') score[shooter.team]++;
+  if (victim.carrying) dropFlag(victim);
   burst(victim.pos.x, victim.pos.y + 1.2, victim.pos.z, shooter.team, 18, 5);
   addSplat(victim.pos.x, victim.pos.y, victim.pos.z, 0, 1, 0, shooter.team, rand(2.2, 3));
   sfx.splat(volAt(victim.pos.x, victim.pos.z));
@@ -1380,7 +1512,26 @@ function startMove(p, f, s) {
   if (type === 'slide') sfx.slide(); else sfx.roll();
 }
 
+// Capture the Flag: where should this bot go right now?
+function ctfGoal(p) {
+  const b = p.bot, mine = ctf[p.team], theirs = ctf[1 - p.team], s = p.team === 0 ? -1 : 1;
+  const dist = o => Math.hypot(o.x - p.pos.x, o.z - p.pos.z);
+  const side = b.flank >= 0 ? 1 : -1;
+  // long trips go around the side of the map instead of straight through the middle
+  const sneak = (tx, tz, viaX) => Math.abs(p.pos.x - tx) > 16 ? { x: viaX, z: side * 22, rush: true } : { x: tx, z: tz, rush: true };
+  if (p.carrying) return sneak(mine.home.x, mine.home.z, s * 22);                      // run it home!
+  const defenders = players.some(o => o.team === p.team && !o.human && o.alive && o.bot.role === 'defend');
+  if (mine.state === 'dropped' && (b.role === 'defend' || dist(mine.pos) < 18)) return { x: mine.pos.x, z: mine.pos.z, rush: true };
+  if (mine.state === 'carried' && (b.role === 'defend' || !defenders || p.carrying === null && theirs.state === 'carried'))
+    return { x: mine.pos.x, z: mine.pos.z, rush: true };                                   // chase the thief
+  if (b.role === 'attack') {
+    if (theirs.state === 'carried') return { x: theirs.pos.x, z: theirs.pos.z + b.flank * 0.4, rush: false }; // escort
+    return theirs.state === 'home' ? sneak(theirs.pos.x, theirs.pos.z, -s * 22) : { x: theirs.pos.x, z: theirs.pos.z, rush: true }; // go grab it
+  }
+  return { x: mine.home.x - s * 9, z: clamp(b.flank, -8, 8), rush: false };            // guard the base
+}
 function pickGoal(p) {
+  if (game === 'ctf' && p.bot.goal) return p.bot.goal;
   let best = null, bd = 1e9;
   for (const e of players) {
     if (e.team === p.team || !e.alive) continue;
@@ -1402,7 +1553,9 @@ function botAim(p, t, dt) {
   p.yaw += clamp(diff, -4.5 * dt, 4.5 * dt);
   let aim = null;
   if (b.react <= 0 && Math.abs(diff) < 0.12 && p.fireCd <= 0) {
-    const ey = want + rand(-0.05, 0.05), hd = Math.hypot(ax, az);
+    let wob = b.rush ? 0.1 : 0.05; // harder to aim while sprinting
+    if (game === 'ctf') wob += Math.hypot(t.vel.x, t.vel.z) * 0.012; // ...and harder to hit someone sprinting
+    const ey = want + rand(-wob, wob), hd = Math.hypot(ax, az);
     const rise = (t.pos.y + (t.pos.y > 1 ? 1.75 : 1.15)) - (p.pos.y + 1.35); // aim at the head of someone up a tower
     const pitch = Math.atan2(rise, hd) + rand(-0.015, 0.015) + hd * 0.0035; // small arc for gravity
     aim = { x: -Math.sin(ey) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(ey) * Math.cos(pitch) };
@@ -1427,11 +1580,17 @@ function botThink(p, dt) {
     for (const e of players) {
       if (e.team === p.team || !e.alive) continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-      if (d < 46 && d < bd && losClear(p.pos.x, p.pos.y + 1.5, p.pos.z, e.pos.x, e.pos.y + (e.pos.y > 1 ? 1.85 : 1.6), e.pos.z)) { best = e; bd = d; }
+      if (d < (b.rush ? 22 : 46) && d < bd && losClear(p.pos.x, p.pos.y + 1.5, p.pos.z, e.pos.x, e.pos.y + (e.pos.y > 1 ? 1.85 : 1.6), e.pos.z)) { best = e; bd = d; }
     }
-    if (best !== b.target) { if (best) b.react = rand(0.35, 0.75); b.target = best; }
+    if (best !== b.target) { if (best) b.react = b.role === 'defend' && game === 'ctf' ? rand(0.7, 1.1) : rand(0.35, 0.75); b.target = best; }
+    b.ctfTick = true;
   }
   if (b.target && !b.target.alive) b.target = null;
+  if (game === 'ctf' && b.ctfTick) { // (once per think) update the flag plan
+    b.ctfTick = false;
+    const g = ctfGoal(p); b.rush = g.rush;
+    if (!b.goal || Math.hypot(g.x - b.goal.x, g.z - b.goal.z) > 3) { b.goal = g; b.path = null; }
+  } else if (game !== 'ctf') b.rush = false;
 
   let mx = 0, mz = 0, speed = BOT_SPEED, aim = null;
   const m = b.mission;
@@ -1454,7 +1613,7 @@ function botThink(p, dt) {
     } else if (m.phase === 'down' && m.i >= m.pts.length) { b.mission = null; b.path = null; }
     speed = m.phase === 'snipe' ? BOT_WALK * 0.6 : BOT_WALK + 0.8;
     if (b.target) aim = botAim(p, b.target, dt).aim;
-  } else if (b.target && !m) {
+  } else if (b.target && !m && !b.rush) {
     const r = botAim(p, b.target, dt); aim = r.aim;
     if (b.strafeT <= 0) { b.strafeT = rand(0.6, 1.5); b.strafe = Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? -1 : 1); }
     const fw = fwdOf(p.yaw), rt = rightOf(p.yaw), f = r.d > 20 ? 0.7 : r.d < 7 ? -0.6 : 0;
@@ -1465,16 +1624,16 @@ function botThink(p, dt) {
   } else {
     if (b.repath <= 0 || !b.path) {
       b.repath = rand(1.2, 2.0);
-      if (!b.mission && Math.random() < 0.15) startTowerMission(p);
+      if (!b.mission && game !== 'ctf' && Math.random() < 0.15) startTowerMission(p);
       const g = b.mission ? b.mission.tower.foot : pickGoal(p);
       b.path = findPath(p.pos.x, p.pos.z, g.x, g.z); b.pi = 0;
     }
     if (b.path && b.pi < b.path.length) {
       const w = b.path[b.pi], dx = w.x - p.pos.x, dz = w.z - p.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.8) b.pi++;
-      else { if (!b.target) p.yaw += clamp(angleDiff(p.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt); mx = dx / d; mz = dz / d; }
+      else { if (!b.target || p.carrying) p.yaw += clamp(angleDiff(p.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt); mx = dx / d; mz = dz / d; }
     } else b.path = null;
-    if (b.target) { aim = botAim(p, b.target, dt).aim; speed = BOT_WALK + 1.5; } // heading for a tower: shoot on the move
+    if (b.target && !p.carrying) { aim = botAim(p, b.target, dt).aim; speed = b.rush ? BOT_SPEED * 0.85 : BOT_WALK + 1.5; } // on a mission: shoot on the move
   }
   if (b.mission && b.mission.phase === 'go') {
     const T = b.mission.tower, mm = b.mission;
@@ -1508,6 +1667,7 @@ function updatePlayer(p, dt, frozen) {
   p.fireCd -= dt;
   const inp = p.human ? humanInput(p, dt, frozen) : (frozen ? { mx: 0, mz: 0, fire: false, speed: 0 } : botThink(p, dt));
   p.moveCd -= dt;
+  if (p.carrying && !inp.snap) inp.speed *= CARRY_BOOST;
   if (inp.snap) { p.vel.x = inp.mx * inp.speed; p.vel.z = inp.mz * inp.speed; }
   else {
     const a = Math.min(1, dt * 12);
@@ -1521,7 +1681,7 @@ function updatePlayer(p, dt, frozen) {
   if (fl >= p.pos.y - STEP_H) { p.pos.y = fl; p.vy = 0; }
   else { p.vy = (p.vy || 0) - 20 * dt; p.pos.y = Math.max(fl, p.pos.y + p.vy * dt); }
   p.visY = (p.visY || 0) + (p.pos.y - (p.visY || 0)) * Math.min(1, dt * 14); // smooth for the eyes
-  if (inp.fire && p.fireCd <= 0) {
+  if (inp.fire && p.fireCd <= 0 && !p.carrying) {
     if (inp.aim) fire(p, inp.aim.x, inp.aim.y, inp.aim.z);
     else {
       const sp = 0.012, y = p.yaw + rand(-sp, sp), pt = p.pitch + rand(-sp, sp);
@@ -1573,12 +1733,12 @@ function endMatch() {
   const rt = $('resultText');
   rt.textContent = w < 0 ? "IT'S A TIE!" : TEAMS[w].name + ' WINS!';
   rt.style.color = w < 0 ? '#fff' : TEAMS[w].css;
-  $('finalScore').innerHTML = `<span style="color:${TEAMS[0].css}">${score[0]}</span> — <span style="color:${TEAMS[1].css}">${score[1]}</span>`;
+  $('finalScore').innerHTML = `<span style="color:${TEAMS[0].css}">${score[0]}</span> — <span style="color:${TEAMS[1].css}">${score[1]}</span>` + (game === 'ctf' ? ' captures' : '');
   const top = Math.max(...players.map(p => p.kills));
   $('teamsList').innerHTML = TEAMS.map((t, ti) => `<div class="teamCol" style="border-top:4px solid ${t.css}">
       <h3 style="color:${t.css}">${t.name} TEAM</h3>
       ${players.filter(p => p.team === ti).sort((a, b) => b.kills - a.kills).map(p =>
-        `<div class="pl ${p.human ? 'me' : ''}"><span>${p.kills === top && top > 0 ? '⭐ ' : ''}${p.name}</span><span>${p.kills} splat${p.kills === 1 ? '' : 's'}</span></div>`).join('')}
+        `<div class="pl ${p.human ? 'me' : ''}"><span>${p.kills === top && top > 0 ? '⭐ ' : ''}${p.name}</span><span>${game === 'ctf' ? '🚩' + p.caps + ' · ' : ''}${p.kills} splat${p.kills === 1 ? '' : 's'}</span></div>`).join('')}
     </div>`).join('');
   setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden'); } }, 1200);
 }
@@ -1646,12 +1806,15 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   const btn = e.target.closest('button'); if (!btn) return;
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
   const key = seg.dataset.key, v = btn.dataset.v;
-  settings[key] = key === 'mode' ? v : Number(v);
+  settings[key] = key === 'mode' || key === 'game' ? v : Number(v);
   initAudio(); sfx.beep(false);
   renderControls();
 }));
 function renderControls() {
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
+  $('rules').innerHTML = settings.game === 'ctf'
+    ? `<b>🚩 Capture the Flag:</b> run to the other team's base, grab their flag and bring it back to yours. Your own flag has to be home to score. First to <b>${CAPS_TO_WIN}</b> wins! Flag carriers run faster but can't shoot.`
+    : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
   $('controls').innerHTML = settings.mode === 'solo'
     ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
        <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Q E')} turn, ${k('Space')} shoot)</span></div>`
@@ -1698,7 +1861,9 @@ function update(dt) {
     const frozen = state === 'countdown';
     for (const p of players) updatePlayer(p, dt, frozen);
     separatePlayers();
+    if (game === 'ctf' && state === 'playing') updateCTF(dt);
   }
+  if (game === 'ctf') updateFlagVisuals();
   if (state !== 'over' || true) { updateBalls(dt); updateParticles(dt); }
 
   // HUD bits
@@ -1707,6 +1872,14 @@ function update(dt) {
     if (v.hitT > 0) { v.hitT -= dt; if (v.hitT <= 0) v.hit.classList.remove('show'); }
     if (!h.alive) v.outText.innerHTML = `by <span style="color:${TEAMS[h.killedBy.team].css}">${h.killedBy.name}</span> — back in ${Math.ceil(h.respawnT)}`;
     v.cross.style.opacity = h.alive ? 1 : 0;
+    let note = '';
+    if (game === 'ctf' && h.alive) {
+      const mine = ctf[h.team];
+      if (h.carrying) note = mine.state === 'home' ? '🚩 You have the flag! Run it back to your base!' : '🚩 Your own flag is gone! Get it back before you can score!';
+      else if (mine.state === 'carried') note = `⚠️ ${mine.carrier.name} stole your flag! Splat them!`;
+      else if (mine.state === 'dropped') note = '⚠️ Your flag is on the ground! Touch it to send it home!';
+    }
+    v.note.classList.toggle('hidden', !note); if (note) v.note.textContent = note;
     const needHint = i === 0 && !pointerLocked && state === 'playing';
     v.hint.classList.toggle('hidden', !needHint);
     if (needHint) v.hint.textContent = '🖱️ Click to lock your mouse for aiming';
