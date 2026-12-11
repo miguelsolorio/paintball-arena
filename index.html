@@ -174,7 +174,9 @@ const BALL_SPEED = 42;        // paintball speed
 const GRAVITY = 5;            // paintball drop
 const RESPAWN_TIME = 3;       // seconds before you come back
 const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
-const EYE = 1.6;              // camera height
+const EYE = 1.7;              // camera height
+const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
+const HIT_RADIUS = 0.65;      // how wide the paintball hit zone is around a player
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
 const ROLL_SPEED = 12, ROLL_TIME = 0.5;      // C while moving left/right
@@ -777,7 +779,7 @@ function makeCharacter(team) {
   const tm = TEAM_MAT[team];
   const root = new THREE.Group();                 // at the feet, turned to face where the player aims
   const pivot = new THREE.Group(); pivot.position.y = 0.9; pivot.rotation.order = 'YXZ'; root.add(pivot); // tips for slide/roll
-  const body = new THREE.Group(); body.position.y = -0.9; pivot.add(body);
+  const body = new THREE.Group(); body.position.y = -0.9; body.scale.set(BODY_WIDTH, BODY_HEIGHT, BODY_WIDTH); pivot.add(body);
   const hips = new THREE.Group(); hips.position.y = 0.95; body.add(hips);   // legs turn toward where you run
   const spine = new THREE.Group(); spine.position.y = 1.0; spine.rotation.order = 'YXZ'; body.add(spine); // upper body
   const mk = (geo, mat, parent, x = 0, y = 0, z = 0, shadow = true) => {
@@ -1109,7 +1111,7 @@ function updateBalls(dt) {
       for (const pl of players) {
         if (!pl.alive || pl.team === b.team) continue;
         const dx = p.x - pl.pos.x, dz = p.z - pl.pos.z;
-        if (dx * dx + dz * dz < 0.5 * 0.5 && p.y > 0 && p.y < moveAmount(pl).hitH) {
+        if (dx * dx + dz * dz < HIT_RADIUS * HIT_RADIUS && p.y > 0 && p.y < moveAmount(pl).hitH) {
           if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); }
           else splatPlayer(pl, b.owner);
           dead = true; break;
@@ -1193,14 +1195,14 @@ const slideReq = [false, false];
 // How much a player is leaning/spinning/dropping right now (used by the body, camera and hitbox)
 function moveAmount(p) {
   const m = p.move;
-  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE, tilt: 0, hitH: 2.1 };
+  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE, tilt: 0, hitH: 2.25 };
   const k = Math.min(1, m.t / m.dur);
   if (m.type === 'slide') {
     const e = Math.min(1, k * 6, (1 - k) * 5); // drop fast, hold, pop back up
-    return { lean: 1.0 * e, spin: 0, drop: 0.45 * e, eye: EYE - 0.8 * e, tilt: 0.06 * e, hitH: 1.0 };
+    return { lean: 1.0 * e, spin: 0, drop: 0.45 * e, eye: EYE - 0.8 * e, tilt: 0.06 * e, hitH: 1.15 };
   }
   const arc = Math.sin(k * Math.PI);
-  return { lean: 0, spin: -m.side * k * Math.PI * 2, drop: 0.35 * arc, eye: EYE - 0.95 * arc, tilt: -m.side * 0.55 * arc, hitH: 1.0 };
+  return { lean: 0, spin: -m.side * k * Math.PI * 2, drop: 0.35 * arc, eye: EYE - 0.95 * arc, tilt: -m.side * 0.55 * arc, hitH: 1.15 };
 }
 function startMove(p, f, s) {
   if (p.move || p.moveCd > 0 || (f <= 0 && s === 0)) return; // need to be moving forward or sideways
@@ -1317,9 +1319,9 @@ function separatePlayers() {
   for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) {
     const a = players[i], b = players[j]; if (!a.alive || !b.alive) continue;
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
-    if (d < 0.9 && d > 1e-4) {
+    if (d < 1.0 && d > 1e-4) {
       // bots get out of the way of humans; two bots (or two humans) share the push
-      const overlap = 0.9 - d;
+      const overlap = 1.0 - d;
       const wa = a.human && !b.human ? 0 : !a.human && b.human ? 1 : 0.5;
       a.pos.x -= dx / d * overlap * wa; a.pos.z -= dz / d * overlap * wa;
       b.pos.x += dx / d * overlap * (1 - wa); b.pos.z += dz / d * overlap * (1 - wa);
