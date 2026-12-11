@@ -517,11 +517,12 @@ function addBox(x, z, w, d, h, style) {
   if (style === 'edge') return; // outer walls are invisible – the nets show where they are
   if (style === 'crate') { // wooden crate with softened edges
     const m = shadowy(new THREE.Mesh(roundedBoxGeo(w, h, d, 0.05, 2), crateMat)); m.position.set(x, h / 2, z); scene.add(m);
+    obstacles[obstacles.length - 1].vis = [m]; // paint sticks to the real shape
     return;
   }
   // inflatable wall bunker
   const m = shadowy(new THREE.Mesh(roundedBoxGeo(w, h, d, Math.min(w, d) * 0.45, 5), INFLATE_STYLES[bunkerCount++ % INFLATE_STYLES.length]));
-  m.position.set(x, h / 2, z); scene.add(m);
+  m.position.set(x, h / 2, z); scene.add(m); obstacles[obstacles.length - 1].vis = [m];
   const long = w > d, L = Math.max(w, d) / 2, T = Math.min(w, d) / 2;
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     const ax = long ? x + a * (L - 0.45) : x + b * T, az = long ? z + b * T : z + a * (L - 0.45);
@@ -540,7 +541,7 @@ function canGeo(r, h) {
 function addCyl(x, z, r, h) {
   obstacles.push({ kind: 'cyl', x, z, r, h });
   const body = shadowy(new THREE.Mesh(canGeo(r, h), CAN_STYLES[bunkerCount++ % CAN_STYLES.length]));
-  body.position.set(x, 0, z); body.rotation.y = rand(0, 6); scene.add(body);
+  body.position.set(x, 0, z); body.rotation.y = rand(0, 6); scene.add(body); obstacles[obstacles.length - 1].vis = [body];
   const a0 = rand(0, 6);
   for (let i = 0; i < 3; i++) { const a = a0 + i * Math.PI * 2 / 3, ca = Math.cos(a), sa = Math.sin(a);
     rope(x + ca * r * 0.98, h * 0.45, z + sa * r * 0.98, x + ca * (r + 0.6), z + sa * (r + 0.6)); }
@@ -908,8 +909,8 @@ const FOREST_MAP = (() => {
   const tree = (x, z, inField) => {
     const pine = srand(0, 1) < 0.55, s = srand(0.85, 1.25), r = (pine ? 0.32 : 0.4) * s * (inField ? 1.2 : 1);
     const H = (pine ? srand(12, 16) : srand(10, 13)) * s;
-    T.trunks.push([x, z, r, H * (pine ? 0.75 : 0.62)]);
-    if (inField) obstacles.push({ kind: 'cyl', x, z, r: r + 0.08, h: H });
+    const entry = [x, z, r, H * (pine ? 0.75 : 0.62)]; T.trunks.push(entry);
+    if (inField) { entry.ob = { kind: 'cyl', x, z, r: r + 0.08, h: entry[3] }; obstacles.push(entry.ob); }
     const k = srand(0.85, 1.1), far = !inField && Math.max(Math.abs(x) - AX, Math.abs(z) - AZ) > 22; // far-away trees get fewer cards
     if (pine) {
       const base = inField ? srand(3.6, 4.6) : srand(1.5, 3), layers = far ? 5 : 6;
@@ -937,18 +938,19 @@ const FOREST_MAP = (() => {
     tree(x, z, false);
   }
   const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, T.trunks.length);
-  T.trunks.forEach(([x, z, r, h], i) => { d.position.set(x, 0, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(r, h, r); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix); });
+  T.trunks.forEach((e, i) => { const [x, z, r, h] = e; d.position.set(x, 0, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(r, h, r); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix);
+    if (e.ob) { const pm = new THREE.Mesh(trunkGeo); pm.matrixAutoUpdate = false; pm.matrix.copy(d.matrix); pm.matrixWorld.copy(d.matrix); e.ob.vis = [pm]; } });
   trunks.castShadow = trunks.receiveShadow = true; scene.add(trunks);
 
   // --- log piles (low cover: crouch behind them!) ---
   const logGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
   const addLogs = (x, z, along, len) => {
     const w = along ? len : 1.3, dd = along ? 1.3 : len;
-    obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - dd / 2, maxZ: z + dd / 2, h: 1.05 });
+    const lob = { kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - dd / 2, maxZ: z + dd / 2, h: 1.05, vis: [] }; obstacles.push(lob);
     for (const [o, y, r] of [[-0.33, 0.3, 0.3], [0.33, 0.3, 0.3], [0, 0.78, 0.27]]) {
       const m = shadowy(new THREE.Mesh(logGeo, [barkMat, ringMat, ringMat]));
       m.scale.set(r, len * srand(0.9, 1), r); m.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
-      m.position.set(x + (along ? srand(-0.15, 0.15) : o), y, z + (along ? o : srand(-0.15, 0.15))); scene.add(m);
+      m.position.set(x + (along ? srand(-0.15, 0.15) : o), y, z + (along ? o : srand(-0.15, 0.15))); scene.add(m); lob.vis.push(m);
     }
   };
   for (let i = 0; i < 7; i++) { const len = srand(2.6, 4), p = place(len / 2 + 0.6); if (p) { const al = srand(0, 1) < 0.5; addLogs(p.x, p.z, al, len); addLogs(-p.x, p.z, al, len); } }
@@ -961,7 +963,7 @@ const FOREST_MAP = (() => {
   const rockMat = std(0xffffff, 0.92, 0, { vertexColors: true, flatShading: true });
   const addRock = (x, z, r, h, rot) => {
     obstacles.push({ kind: 'cyl', x, z, r: r * 0.92, h });
-    const m = shadowy(new THREE.Mesh(rockGeo, rockMat)); m.scale.set(r, h / 0.95, r * srand(0.85, 1.1)); m.position.set(x, 0, z); m.rotation.y = rot; scene.add(m);
+    const m = shadowy(new THREE.Mesh(rockGeo, rockMat)); m.scale.set(r, h / 0.95, r * srand(0.85, 1.1)); m.position.set(x, 0, z); m.rotation.y = rot; scene.add(m); obstacles[obstacles.length - 1].vis = [m];
   };
   for (let i = 0; i < 6; i++) { const big = i < 3, r = big ? srand(1.4, 1.9) : srand(0.8, 1.1), h = big ? srand(2.0, 2.5) : srand(1.0, 1.25), rot = srand(0, 6), p = place(r + 0.9); if (p) { addRock(p.x, p.z, r, h, rot); addRock(-p.x, p.z, r, h, -rot); } }
   // --- bushes (you can walk through them, but they hide you a little) ---
@@ -1008,6 +1010,7 @@ const FOREST_MAP = (() => {
     const TH = H + 9;
     obstacles.push({ kind: 'cyl', x: 0, z: tz, r: 0.8, h: TH });
     const trunk = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, TH, 16), barkMat)); trunk.position.set(0, TH / 2, tz); scene.add(trunk);
+    obstacles[obstacles.length - 1].vis = [trunk];
     for (let k = 0; k < 5; k++) { // roots
       const a = k * 1.26 + 0.3, root = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 1.6, 8), barkMat));
       root.position.set(Math.cos(a) * 0.95, 0.3, tz + Math.sin(a) * 0.95); root.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); scene.add(root);
@@ -1581,11 +1584,95 @@ function buildViewmodel(i, team) {
 const splatGeo = new THREE.PlaneGeometry(1, 1);
 const splatMats = TEAMS.map(t => splatTextures.map(tex => new THREE.MeshStandardMaterial({
   map: tex, color: t.mat, roughness: 0.22, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })));
+splatMats.forEach(set => set.forEach(m => m.side = THREE.DoubleSide));
 const splats = []; const MAX_SPLATS = 400;
-function addSplat(x, y, z, nx, ny, nz, team, size) {
+function nextSplatMesh() {
   let m;
-  if (splats.length >= MAX_SPLATS) m = splats.shift();
+  if (splats.length >= MAX_SPLATS) { m = splats.shift(); if (m.geometry !== splatGeo) { m.geometry.dispose(); m.geometry = splatGeo; } }
   else { m = new THREE.Mesh(splatGeo); m.receiveShadow = true; scene.add(m); }
+  return m;
+}
+// ---- Paint that wraps around curved things (tree trunks, rocks, logs, round bunkers) ----
+// It "projects" the splat picture onto the real 3D shape, like shining a slide projector on it.
+const _dProj = new THREE.Object3D(), _dInv = new THREE.Matrix4(), _dNm = new THREE.Matrix3(), _dN = new THREE.Vector3();
+const _dA = new THREE.Vector3(), _dB = new THREE.Vector3(), _dC = new THREE.Vector3(), _dFN = new THREE.Vector3();
+function decalGeometry(meshes, point, normal, size) {
+  _dProj.position.copy(point); _dProj.lookAt(point.x + normal.x, point.y + normal.y, point.z + normal.z);
+  _dProj.rotateZ(Math.random() * Math.PI * 2); _dProj.updateMatrix(); _dInv.copy(_dProj.matrix).invert();
+  const half = size / 2, depth = Math.max(0.35, size * 0.45);
+  let tris = [];
+  for (const mesh of meshes) {
+    const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, I = g.index;
+    _dNm.getNormalMatrix(mesh.matrixWorld);
+    const cnt = I ? I.count : P.count, vert = k => {
+      const i = I ? I.getX(k) : k;
+      const p = new THREE.Vector3(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(mesh.matrixWorld);
+      const n = new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(_dNm).normalize();
+      return { w: p, p: p.clone().applyMatrix4(_dInv), n };
+    };
+    for (let k = 0; k < cnt; k += 3) {
+      // quick reject: only triangles near the hit point
+      const i0 = I ? I.getX(k) : k; _dA.set(P.getX(i0), P.getY(i0), P.getZ(i0)).applyMatrix4(mesh.matrixWorld);
+      if (_dA.distanceToSquared(point) > (size * 1.6 + 1.5) ** 2) continue;
+      const a = vert(k), b = vert(k + 1), c = vert(k + 2);
+      _dFN.subVectors(b.w, a.w).cross(_dB.subVectors(c.w, a.w)).normalize();
+      if (_dFN.dot(normal) < 0.05) continue;                // skip the back side
+      tris.push(a, b, c);
+    }
+  }
+  const clip = (v0, v1, ax, sgn, lim) => { const d0 = v0.p.getComponent(ax) * sgn - lim, d1 = v1.p.getComponent(ax) * sgn - lim, t = d0 / (d0 - d1);
+    return { p: v0.p.clone().lerp(v1.p, t), n: v0.n.clone().lerp(v1.n, t).normalize() }; };
+  for (const [ax, lim] of [[0, half], [1, half], [2, depth]]) for (const sgn of [1, -1]) {
+    const out = [];
+    for (let i = 0; i < tris.length; i += 3) {
+      const v = [tris[i], tris[i + 1], tris[i + 2]], o = v.map(q => q.p.getComponent(ax) * sgn - lim > 0), n = o.filter(Boolean).length;
+      if (n === 0) out.push(...v);
+      else if (n === 1) { const j = o.indexOf(true), A = v[j], B = v[(j + 1) % 3], C = v[(j + 2) % 3];
+        const AB = clip(B, A, ax, sgn, lim), AC = clip(C, A, ax, sgn, lim); out.push(AB, B, C, AB, C, AC); }
+      else if (n === 2) { const j = o.indexOf(false), A = v[j], B = v[(j + 1) % 3], C = v[(j + 2) % 3];
+        out.push(A, clip(A, B, ax, sgn, lim), clip(A, C, ax, sgn, lim)); }
+    }
+    tris = out;
+  }
+  if (!tris.length) return null;
+  const pos = [], nor = [], uv = [];
+  for (const v of tris) {
+    uv.push(0.5 + v.p.x / size, 0.5 + v.p.y / size);
+    const w = v.p.clone().applyMatrix4(_dProj.matrix).addScaledVector(v.n, 0.008);
+    pos.push(w.x, w.y, w.z); nor.push(v.n.x, v.n.y, v.n.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return geo;
+}
+const _ray = new THREE.Raycaster(), _rO = new THREE.Vector3(), _rD = new THREE.Vector3();
+// Find exactly where a ball hit the real (visible) shape of an obstacle
+function hitVisible(o, b) {
+  _rD.subVectors(b.pos, b.prev); const len = _rD.length() || 1; _rD.divideScalar(len);
+  _rO.copy(b.prev).addScaledVector(_rD, -0.4); _ray.set(_rO, _rD); _ray.far = len + 1.6;
+  let hit = _ray.intersectObjects(o.vis, false)[0];
+  if (!hit && o.kind === 'cyl') { // try straight at the middle of it
+    _rD.set(o.x - b.pos.x, 0, o.z - b.pos.z).normalize(); _rO.copy(b.pos).addScaledVector(_rD, -0.6); _ray.set(_rO, _rD); _ray.far = 3;
+    hit = _ray.intersectObjects(o.vis, false)[0];
+  }
+  if (!hit || !hit.face) return null;
+  const n = hit.face.normal.clone().applyMatrix3(_dNm.getNormalMatrix(hit.object.matrixWorld)).normalize();
+  if (n.dot(_rD) > 0) n.negate();
+  return { point: hit.point, normal: n, mesh: hit.object };
+}
+function addDecalSplat(o, b, size) {
+  const h = hitVisible(o, b); if (!h) return null;
+  const geo = decalGeometry(o.vis, h.point, h.normal, size); if (!geo) return null;
+  const m = nextSplatMesh();
+  m.geometry = geo; m.material = splatMats[b.team][(Math.random() * 4) | 0];
+  m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.visible = true;
+  splats.push(m);
+  return h.point;
+}
+function addSplat(x, y, z, nx, ny, nz, team, size) {
+  const m = nextSplatMesh();
   m.material = splatMats[team][(Math.random() * 4) | 0];
   m.position.set(x + nx * 0.02, y + ny * 0.02, z + nz * 0.02);
   m.lookAt(x + nx, y + ny, z + nz);
@@ -1659,7 +1746,7 @@ function clearWorld() {
   for (const s of splats) s.visible = false; splatsReset();
   feedEl.innerHTML = '';
 }
-function splatsReset() { for (const s of splats) scene.remove(s); splats.length = 0; }
+function splatsReset() { for (const s of splats) { scene.remove(s); if (s.geometry !== splatGeo) s.geometry.dispose(); } splats.length = 0; }
 
 function setupMatch(cfg) {
   clearWorld();
@@ -1908,7 +1995,10 @@ function splatOnObstacle(o, b) {
     const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
     nx = dx / d; nz = dz / d; x = o.x + nx * o.r; z = o.z + nz * o.r;
   }
-  addSplat(x, y, z, nx, ny, nz, b.team, rand(0.6, 1.1));
+  if (o.vis) { // paint wraps onto the real curved surface
+    const at = addDecalSplat(o, b, rand(0.7, 1.15));
+    if (at) { x = at.x; y = at.y; z = at.z; }
+  } else addSplat(x, y, z, nx, ny, nz, b.team, rand(0.6, 1.1));
   burst(x, y, z, b.team, 4, 1.5);
   sfx.splat(volAt(x, z) * 0.5);
 }
