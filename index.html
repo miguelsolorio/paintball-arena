@@ -177,7 +177,9 @@ const RESPAWN_TIME = 3;       // seconds before you come back
 const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
 const EYE = 1.7;              // camera height
 const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
-const HIT_RADIUS = 0.65;      // how wide the paintball hit zone is around a player
+const HIT_RADIUS = 0.65;
+const STEP_H = 0.45;          // how high a step you can walk up
+const TOWER_H = 3.0;          // height of the sniper tower floors      // how wide the paintball hit zone is around a player
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
 const ROLL_SPEED = 12, ROLL_TIME = 0.5;      // C while moving left/right
@@ -461,7 +463,61 @@ for (const [type, x, z, a, b, c] of HALF_LAYOUT) {
 }
 // Center pieces
 addBox(0, 0, 3, 3, 3.2, 'crate');
-addCyl(0, -19, 1.4, 2.6); addCyl(0, 19, 1.4, 2.6);
+// Sniper towers at the halfway point (anyone can climb them)
+const TOWERS = [];
+const TOWER_P = 2.2, STAIR_W = 2.0, STAIR_N = 9, STAIR_D = 0.6, RAIL_H = 1.05;
+function addTower(tz) {
+  const dir = tz > 0 ? -1 : 1;                  // stairs point toward the middle of the map
+  const zEdge = tz + dir * TOWER_P, run = STAIR_N * STAIR_D;
+  const ob = (x, z, w, d, y0, h, extra = {}) => obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0, h, ...extra });
+  const box = (w, h, d, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)); m.position.set(x, y, z); scene.add(m); return m; };
+  const ply = (w, h) => { const t = plyTex.clone(); t.needsUpdate = true; t.repeat.set(w / 2.6, h / 2.6); return std(0xffffff, 0.85, 0, { map: t }); };
+  const yellow = std(0xf2b81c, 0.5);
+  // corner posts
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (TOWER_P - 0.15), z = tz + sz * (TOWER_P - 0.15);
+    ob(x, z, 0.3, 0.3, 0, TOWER_H);
+    box(0.3, TOWER_H + RAIL_H + 0.1, 0.3, woodTrim, x, (TOWER_H + RAIL_H + 0.1) / 2, z);
+  }
+  // floor + beams under it
+  ob(0, tz, TOWER_P * 2, TOWER_P * 2, TOWER_H - 0.2, TOWER_H);
+  box(TOWER_P * 2 + 0.1, 0.2, TOWER_P * 2 + 0.1, ply(4.4, 4.4), 0, TOWER_H - 0.1, tz);
+  for (const s of [-1, 1]) {
+    box(TOWER_P * 2, 0.22, 0.16, woodTrim, 0, TOWER_H - 0.31, tz + s * (TOWER_P - 0.15));
+    box(0.16, 0.22, TOWER_P * 2, woodTrim, s * (TOWER_P - 0.15), TOWER_H - 0.31, tz);
+  }
+  // chest-high walls around the top (cover for snipers), with a gap where the stairs come up
+  const rail = (x, z, w, d) => {
+    ob(x, z, w, d, TOWER_H, TOWER_H + RAIL_H);
+    box(w, RAIL_H, d, ply(Math.max(w, d), RAIL_H), x, TOWER_H + RAIL_H / 2, z);
+    box(w + 0.05, 0.08, d + 0.08, yellow, x, TOWER_H + RAIL_H + 0.04, z);
+  };
+  rail(0, tz - dir * (TOWER_P - 0.06), TOWER_P * 2, 0.12);
+  for (const s of [-1, 1]) rail(s * (TOWER_P - 0.06), tz, 0.12, TOWER_P * 2);
+  const gap = STAIR_W / 2 + 0.1, segW = TOWER_P - gap;
+  for (const s of [-1, 1]) rail(s * (gap + segW / 2), zEdge - dir * 0.06, segW, 0.12);
+  // stairs
+  const stepMat = ply(STAIR_W, 1);
+  for (let i = 1; i <= STAIR_N; i++) {
+    const h = i * TOWER_H / (STAIR_N + 1), zc = zEdge + dir * (STAIR_N - i + 0.5) * STAIR_D;
+    ob(0, zc, STAIR_W, STAIR_D, 0, h);
+    box(STAIR_W, h, STAIR_D, stepMat, 0, h / 2, zc);
+    box(STAIR_W + 0.04, 0.05, 0.08, yellow, 0, h - 0.02, zc + dir * (STAIR_D / 2 - 0.04)); // bright step edge
+  }
+  // handrails (you can't fall off the side of the stairs)
+  for (const s of [-1, 1]) {
+    const x = s * (STAIR_W / 2 + 0.05), zA = zEdge + dir * run, yA = 0.3 + 0.9, yB = TOWER_H + RAIL_H;
+    ob(x, zEdge + dir * run / 2, 0.1, run, 0, yB, { noBall: true });
+    const len = Math.hypot(run, yB - yA), r = box(0.07, 0.07, len, woodTrim, x, (yA + yB) / 2, (zA + zEdge) / 2);
+    r.lookAt(x, yB, zEdge);
+    for (const k of [0.04, 0.5]) {
+      const z = zA - dir * run * k, top = yA + (yB - yA) * k;
+      box(0.08, top, 0.08, woodTrim, x, top / 2, z);
+    }
+  }
+  TOWERS.push({ tz, dir, zEdge, foot: { x: 0, z: zEdge + dir * (run + 1.2) }, mid: { x: 0, z: zEdge + dir * run / 2 }, entry: { x: 0, z: zEdge - dir * 0.7 } });
+}
+addTower(-20); addTower(20);
 // Outer walls (invisible, for collisions)
 addBox(-AX - 0.5, 0, 1, AZ * 2 + 2, 3, 'edge'); addBox(AX + 0.5, 0, 1, AZ * 2 + 2, 3, 'edge');
 addBox(0, -AZ - 0.5, AX * 2, 1, 3, 'edge'); addBox(0, AZ + 0.5, AX * 2, 1, 3, 'edge');
@@ -478,9 +534,6 @@ const dirtMat = std(0xffffff, 1, 0, { map: dirtTex, ...decalOpts });
 for (const s of [-1, 1]) for (let i = 0; i < 4; i++) flat(new THREE.PlaneGeometry(rand(6, 9), rand(6, 9)), dirtMat, s * rand(33, 37), rand(-10, 10), 0.004, rand(0, 6));
 for (let i = 0; i < 18; i++) flat(new THREE.PlaneGeometry(rand(3, 7), rand(3, 7)), dirtMat, rand(-34, 34), rand(-25, 25), 0.004, rand(0, 6));
 // painted lines
-const lineMat = std(0xf4f4f0, 0.9, 0, { ...decalOpts, opacity: 0.85 });
-flat(new THREE.PlaneGeometry(0.25, AZ * 2), lineMat, 0, 0, 0.006);
-flat(new THREE.RingGeometry(5.7, 5.95, 64), lineMat, 0, 0, 0.006);
 TEAMS.forEach((t, i) => {
   const s = i === 0 ? -1 : 1;
   flat(new THREE.PlaneGeometry(0.25, AZ * 2), std(t.color, 0.9, 0, { ...decalOpts, opacity: 0.8 }), s * 31, 0, 0.006);
@@ -583,7 +636,9 @@ TEAMS.forEach((t, i) => {
 //  COLLISION + LINE OF SIGHT
 // =====================================================================
 function resolveCircle(pos, r) {
+  const y = pos.y || 0;
   for (const o of obstacles) {
+    if (y >= o.h - STEP_H || y + 1.7 <= (o.y0 || 0)) continue; // low enough to step onto, or high enough to walk under
     if (o.kind === 'box') {
       const cx = clamp(pos.x, o.minX, o.maxX), cz = clamp(pos.z, o.minZ, o.maxZ);
       const dx = pos.x - cx, dz = pos.z - cz, d2 = dx * dx + dz * dz;
@@ -620,9 +675,39 @@ function segClear(ax, az, bx, bz, inf = 0) {
   for (const o of obstacles) if (segHits(o, ax, az, bx, bz, inf)) return false;
   return true;
 }
+// The highest thing under your feet that you can stand on (ground, stairs, tower floor)
+function floorAt(x, z, y) {
+  let f = 0;
+  for (const o of obstacles) {
+    if (o.noBall || o.h > y + STEP_H || o.h <= f) continue;
+    if (o.kind === 'box' ? (x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ) : ((x - o.x) ** 2 + (z - o.z) ** 2 <= o.r * o.r)) f = o.h;
+  }
+  return f;
+}
+// 3D line of sight (can someone at A see B?)
+function losClear(ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  for (const o of obstacles) {
+    if (o.noBall) continue;
+    if (o.kind === 'box') {
+      let t0 = 0, t1 = 1, hit = true;
+      for (let k = 0; k < 3 && hit; k++) {
+        const p = k === 0 ? ax : k === 1 ? ay : az, d = k === 0 ? dx : k === 1 ? dy : dz;
+        const mn = k === 0 ? o.minX : k === 1 ? (o.y0 || 0) : o.minZ, mx = k === 0 ? o.maxX : k === 1 ? o.h : o.maxZ;
+        if (Math.abs(d) < 1e-9) { if (p < mn || p > mx) hit = false; }
+        else { let ta = (mn - p) / d, tb = (mx - p) / d; if (ta > tb) [ta, tb] = [tb, ta]; t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) hit = false; }
+      }
+      if (hit) return false;
+    } else if (segHits(o, ax, az, bx, bz, 0)) {
+      const L = dx * dx + dz * dz; const t = clamp(L ? ((o.x - ax) * dx + (o.z - az) * dz) / L : 0, 0, 1);
+      if (ay + dy * t < o.h) return false;
+    }
+  }
+  return true;
+}
 function insideObstacle(p) {
   for (const o of obstacles) {
-    if (p.y >= o.h) continue;
+    if (o.noBall || p.y >= o.h || p.y < (o.y0 || 0)) continue;
     if (o.kind === 'box') { if (p.x >= o.minX && p.x <= o.maxX && p.z >= o.minZ && p.z <= o.maxZ) return o; }
     else { const dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz <= o.r * o.r) return o; }
   }
@@ -636,7 +721,7 @@ const NX = AX * 2, NZ = AZ * 2, NCELL = NX * NZ;
 const blocked = new Uint8Array(NCELL);
 const cellX = i => -AX + i + 0.5, cellZ = j => -AZ + j + 0.5;
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-  const p = { x: cellX(i), z: cellZ(j) }, q = { x: p.x, z: p.z };
+  const p = { x: cellX(i), z: cellZ(j) }, q = { x: p.x, y: 0, z: p.z };
   resolveCircle(q, 0.65);
   blocked[i + j * NX] = (Math.abs(q.x - p.x) > 1e-3 || Math.abs(q.z - p.z) > 1e-3) ? 1 : 0;
 }
@@ -1030,11 +1115,11 @@ function spawnPoint(team, i, n) {
   return { x: s * rand(34, 37), z: i === undefined ? rand(-10, 10) : z + rand(-0.5, 0.5) };
 }
 function placeAt(p, sp) {
-  p.pos.set(sp.x, 0, sp.z); resolveCircle(p.pos, 0.45);
+  p.pos.set(sp.x, 0, sp.z); resolveCircle(p.pos, 0.45); p.vy = 0; p.visY = 0;
   p.yaw = p.team === 0 ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
   p.vel.set(0, 0, 0); p.alive = true; p.protect = SPAWN_SHIELD; p.mesh.visible = true;
   p.move = null; p.moveCd = 0;
-  p.bot.path = null; p.bot.target = null;
+  p.bot.path = null; p.bot.target = null; p.bot.mission = null;
 }
 
 function clearWorld() {
@@ -1122,7 +1207,7 @@ function showCountdown(text) {
 // =====================================================================
 function fire(p, dx, dy, dz) {
   const len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
-  const oy = p.human ? moveAmount(p).eye - 0.12 : 1.35;
+  const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 : 1.35);
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
   m.material = ballMats[p.team]; m.visible = true;
   const b = { mesh: m, owner: p, team: p.team, life: 2.5,
@@ -1140,8 +1225,8 @@ function splatPlayer(victim, shooter) {
   victim.alive = false; victim.respawnT = RESPAWN_TIME; victim.deaths++; victim.killedBy = shooter;
   victim.mesh.visible = false;
   shooter.kills++; score[shooter.team]++;
-  burst(victim.pos.x, 1.2, victim.pos.z, shooter.team, 18, 5);
-  addSplat(victim.pos.x, 0, victim.pos.z, 0, 1, 0, shooter.team, rand(2.2, 3));
+  burst(victim.pos.x, victim.pos.y + 1.2, victim.pos.z, shooter.team, 18, 5);
+  addSplat(victim.pos.x, victim.pos.y, victim.pos.z, 0, 1, 0, shooter.team, rand(2.2, 3));
   sfx.splat(volAt(victim.pos.x, victim.pos.z));
   addFeed(shooter, victim);
   if (shooter.human && state !== 'menu') {
@@ -1178,7 +1263,7 @@ function updateBalls(dt) {
       for (const pl of players) {
         if (!pl.alive || pl.team === b.team) continue;
         const dx = p.x - pl.pos.x, dz = p.z - pl.pos.z;
-        if (dx * dx + dz * dz < HIT_RADIUS * HIT_RADIUS && p.y > 0 && p.y < moveAmount(pl).hitH) {
+        if (dx * dx + dz * dz < HIT_RADIUS * HIT_RADIUS && p.y > pl.pos.y && p.y < pl.pos.y + moveAmount(pl).hitH) {
           if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); }
           else splatPlayer(pl, b.owner);
           dead = true; break;
@@ -1192,6 +1277,7 @@ function updateBalls(dt) {
 function splatOnObstacle(o, b) {
   const q = b.prev, p = b.pos; let nx = 0, ny = 0, nz = 0, x = p.x, y = p.y, z = p.z;
   if (q.y >= o.h) { ny = 1; y = o.h; }
+  else if (q.y < (o.y0 || 0)) { ny = -1; y = o.y0; }
   else if (o.kind === 'box') {
     if (q.x < o.minX) { nx = -1; x = o.minX; } else if (q.x > o.maxX) { nx = 1; x = o.maxX; }
     else if (q.z < o.minZ) { nz = -1; z = o.minZ; } else { nz = 1; z = o.maxZ; }
@@ -1279,7 +1365,7 @@ function startMove(p, f, s) {
   if (type === 'roll') { dx = rt.x * s + fw.x * Math.max(f, 0) * 0.4; dz = rt.z * s + fw.z * Math.max(f, 0) * 0.4; }
   const l = Math.hypot(dx, dz) || 1;
   p.move = { type, t: 0, dur: type === 'slide' ? SLIDE_TIME : ROLL_TIME, dx: dx / l, dz: dz / l, side: s >= 0 ? 1 : -1 };
-  burst(p.pos.x, 0.15, p.pos.z, p.team, 8, 2.5, dustMat);
+  burst(p.pos.x, p.pos.y + 0.15, p.pos.z, p.team, 8, 2.5, dustMat);
   if (type === 'slide') sfx.slide(); else sfx.roll();
 }
 
@@ -1290,9 +1376,37 @@ function pickGoal(p) {
     const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z); if (d < bd) { bd = d; best = e; }
   }
   if (!best) return { x: rand(-10, 10), z: rand(-15, 15) };
+  if (best.pos.y > 1) // enemy up a tower: get some distance so you can see over the wall
+    return { x: clamp(best.pos.x + (p.pos.x < best.pos.x ? -11 : 11), -AX + 2, AX - 2), z: clamp(best.pos.z + rand(-6, 6), -AZ + 2, AZ - 2) };
   return { x: best.pos.x, z: clamp(best.pos.z + (bd > 20 ? p.bot.flank : 0), -AZ + 2, AZ - 2) };
 }
 
+// Turn toward a target and (when lined up) work out a shot
+function botAim(p, t, dt) {
+  const b = p.bot;
+  const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+  const lead = (d / BALL_SPEED) * 0.7;
+  const ax = dx + t.vel.x * lead, az = dz + t.vel.z * lead;
+  const want = yawTo(ax, az), diff = angleDiff(p.yaw, want);
+  p.yaw += clamp(diff, -4.5 * dt, 4.5 * dt);
+  let aim = null;
+  if (b.react <= 0 && Math.abs(diff) < 0.12 && p.fireCd <= 0) {
+    const ey = want + rand(-0.05, 0.05), hd = Math.hypot(ax, az);
+    const rise = (t.pos.y + (t.pos.y > 1 ? 1.75 : 1.15)) - (p.pos.y + 1.35); // aim at the head of someone up a tower
+    const pitch = Math.atan2(rise, hd) + rand(-0.015, 0.015) + hd * 0.0035; // small arc for gravity
+    aim = { x: -Math.sin(ey) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(ey) * Math.cos(pitch) };
+  }
+  return { d, aim };
+}
+// Pick a free tower to go snipe from
+function startTowerMission(p) {
+  let best = null, bd = 32;
+  for (const t of TOWERS) {
+    if (players.some(o => o !== p && o.alive && o.bot.mission && o.bot.mission.tower === t)) continue; // someone's already going
+    const d = Math.hypot(t.foot.x - p.pos.x, t.foot.z - p.pos.z); if (d < bd) { bd = d; best = t; }
+  }
+  if (best) p.bot.mission = { tower: best, phase: 'go', t: 25, pts: null, i: 0 };
+}
 function botThink(p, dt) {
   const b = p.bot;
   b.think -= dt; b.repath -= dt; b.strafeT -= dt; b.react -= dt;
@@ -1302,35 +1416,47 @@ function botThink(p, dt) {
     for (const e of players) {
       if (e.team === p.team || !e.alive) continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-      if (d < 46 && d < bd && segClear(p.pos.x, p.pos.z, e.pos.x, e.pos.z, 0.05)) { best = e; bd = d; }
+      if (d < 46 && d < bd && losClear(p.pos.x, p.pos.y + 1.5, p.pos.z, e.pos.x, e.pos.y + (e.pos.y > 1 ? 1.85 : 1.6), e.pos.z)) { best = e; bd = d; }
     }
     if (best !== b.target) { if (best) b.react = rand(0.35, 0.75); b.target = best; }
   }
   if (b.target && !b.target.alive) b.target = null;
 
-  let mx = 0, mz = 0, wantFire = false, speed = BOT_SPEED, aim = null;
-  if (b.target) {
-    const t = b.target, dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-    const lead = (d / BALL_SPEED) * 0.7;
-    const ax = dx + t.vel.x * lead, az = dz + t.vel.z * lead;
-    const want = yawTo(ax, az), diff = angleDiff(p.yaw, want);
-    p.yaw += clamp(diff, -4.5 * dt, 4.5 * dt);
+  let mx = 0, mz = 0, speed = BOT_SPEED, aim = null;
+  const m = b.mission;
+  if (m && m.phase !== 'go') {
+    // climbing up, sniping from the top, or heading back down
+    m.t -= dt;
+    const w = m.pts[m.i];
+    if (w) {
+      const dx = w.x - p.pos.x, dz = w.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.35) m.i++;
+      else { mx = dx / d; mz = dz / d; if (!b.target) p.yaw += clamp(angleDiff(p.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt); }
+    }
+    if (m.phase === 'climb' && m.i >= m.pts.length) { m.phase = 'snipe'; m.t = rand(12, 20); }
+    else if (m.phase === 'snipe') {
+      if (!b.target) { // scan the enemy side of the field
+        const ex = (p.team === 0 ? 30 : -30) - p.pos.x, ez = Math.sin(clock * 0.4 + p.mesh.id) * 18 - p.pos.z;
+        p.yaw += clamp(angleDiff(p.yaw, yawTo(ex, ez)), -1.5 * dt, 1.5 * dt);
+      }
+      if (m.t <= 0) { const T = m.tower; m.phase = 'down'; m.pts = [T.entry, T.mid, T.foot]; m.i = 0; }
+    } else if (m.phase === 'down' && m.i >= m.pts.length) { b.mission = null; b.path = null; }
+    speed = m.phase === 'snipe' ? BOT_WALK * 0.6 : BOT_WALK + 0.8;
+    if (b.target) aim = botAim(p, b.target, dt).aim;
+  } else if (b.target) {
+    const r = botAim(p, b.target, dt); aim = r.aim;
     if (b.strafeT <= 0) { b.strafeT = rand(0.6, 1.5); b.strafe = Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? -1 : 1); }
-    const fw = fwdOf(p.yaw), rt = rightOf(p.yaw), f = d > 20 ? 0.7 : d < 7 ? -0.6 : 0;
+    const fw = fwdOf(p.yaw), rt = rightOf(p.yaw), f = r.d > 20 ? 0.7 : r.d < 7 ? -0.6 : 0;
     mx = fw.x * f + rt.x * b.strafe; mz = fw.z * f + rt.z * b.strafe;
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
     speed = BOT_WALK;
-    if (b.react <= 0 && Math.abs(diff) < 0.12 && p.fireCd <= 0) {
-      wantFire = true;
-      const ey = want + rand(-0.05, 0.05), hd = Math.hypot(ax, az);
-      const pitch = Math.atan2(1.15 - 1.35, hd) + rand(-0.015, 0.015) + hd * 0.0035; // small arc for gravity
-      aim = { x: -Math.sin(ey) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(ey) * Math.cos(pitch) };
-    }
     b.path = null;
   } else {
     if (b.repath <= 0 || !b.path) {
       b.repath = rand(1.2, 2.0);
-      const g = pickGoal(p); b.path = findPath(p.pos.x, p.pos.z, g.x, g.z); b.pi = 0;
+      if (!b.mission && Math.random() < 0.15) startTowerMission(p);
+      const g = b.mission ? b.mission.tower.foot : pickGoal(p);
+      b.path = findPath(p.pos.x, p.pos.z, g.x, g.z); b.pi = 0;
     }
     if (b.path && b.pi < b.path.length) {
       const w = b.path[b.pi], dx = w.x - p.pos.x, dz = w.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -1338,13 +1464,27 @@ function botThink(p, dt) {
       else { p.yaw += clamp(angleDiff(p.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt); mx = dx / d; mz = dz / d; }
     } else b.path = null;
   }
+  if (b.mission && b.mission.phase === 'go') {
+    const T = b.mission.tower, mm = b.mission;
+    if (p.pos.y > TOWER_H - 0.1 && Math.abs(p.pos.z - T.tz) < TOWER_P) { // already up top (got there while fighting)
+      mm.phase = 'snipe'; mm.t = rand(12, 20); mm.pts = []; mm.i = 0;
+    } else if (Math.hypot(T.foot.x - p.pos.x, T.foot.z - p.pos.z) < 1.2 || (p.pos.y > 0.2 && Math.abs(p.pos.x) < STAIR_W / 2 + 0.2)) {
+      // at the bottom of the stairs (or already on them): climb
+      mm.phase = 'climb'; mm.i = p.pos.y > 0.2 ? 1 : 0; mm.t = 20;
+      mm.pts = [T.foot, T.mid, T.entry, { x: rand(-1.3, 1.3), z: T.tz + rand(-1.1, 1.1) }];
+    }
+  }
+  if (b.mission && (b.mission.phase === 'go' || b.mission.phase === 'climb')) {
+    if (b.mission.phase === 'go') b.mission.t -= dt;
+    if (b.mission.t <= 0) { b.mission = null; b.path = null; } // took too long, give up
+  }
   // un-stick if blocked
   b.stuckT += dt;
   if (b.stuckT > 1) {
     if (Math.hypot(p.pos.x - b.lastPos.x, p.pos.z - b.lastPos.z) < 0.5 && (mx || mz)) { b.path = null; b.strafe *= -1; }
     b.stuckT = 0; b.lastPos.x = p.pos.x; b.lastPos.z = p.pos.z;
   }
-  return { mx, mz, fire: wantFire, aim, speed };
+  return { mx, mz, fire: !!aim, aim, speed };
 }
 
 function updatePlayer(p, dt, frozen) {
@@ -1364,6 +1504,11 @@ function updatePlayer(p, dt, frozen) {
   }
   p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
   resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
+  // walk up stairs / stand on the tower, or fall if there's nothing under you
+  const fl = floorAt(p.pos.x, p.pos.z, p.pos.y);
+  if (fl >= p.pos.y - STEP_H) { p.pos.y = fl; p.vy = 0; }
+  else { p.vy = (p.vy || 0) - 20 * dt; p.pos.y = Math.max(fl, p.pos.y + p.vy * dt); }
+  p.visY = (p.visY || 0) + (p.pos.y - (p.visY || 0)) * Math.min(1, dt * 14); // smooth for the eyes
   if (inp.fire && p.fireCd <= 0) {
     if (inp.aim) fire(p, inp.aim.x, inp.aim.y, inp.aim.z);
     else {
@@ -1374,17 +1519,17 @@ function updatePlayer(p, dt, frozen) {
   // animate
   const sp = Math.hypot(p.vel.x, p.vel.z);
   p.walk += sp * dt * 2.2;
-  p.mesh.position.set(p.pos.x, 0, p.pos.z);
+  p.mesh.position.set(p.pos.x, p.visY, p.pos.z);
   p.mesh.rotation.y = p.yaw;
   animateCharacter(p, dt);
   const pv = p.mesh.userData.pivot, mv = moveAmount(p);
   pv.rotation.x = mv.lean; pv.rotation.z = mv.spin; pv.position.y = 0.9 - mv.drop;
   // little dust trail while sliding
-  if (p.move && p.move.type === 'slide' && Math.random() < dt * 25) burst(p.pos.x, 0.1, p.pos.z, p.team, 1, 1.2, dustMat);
+  if (p.move && p.move.type === 'slide' && Math.random() < dt * 25) burst(p.pos.x, p.pos.y + 0.1, p.pos.z, p.team, 1, 1.2, dustMat);
 }
 function separatePlayers() {
   for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) {
-    const a = players[i], b = players[j]; if (!a.alive || !b.alive) continue;
+    const a = players[i], b = players[j]; if (!a.alive || !b.alive || Math.abs(a.pos.y - b.pos.y) > 1.2) continue;
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
     if (d < 1.0 && d > 1e-4) {
       // bots get out of the way of humans; two bots (or two humans) share the push
@@ -1562,13 +1707,13 @@ function updateCamera(h) {
     const sp = Math.hypot(h.vel.x, h.vel.z);
     const bob = Math.sin(h.walk * 2) * 0.04 * Math.min(1, sp / 5);
     const mv = moveAmount(h);
-    c.position.set(h.pos.x, mv.eye + (h.move ? 0 : bob), h.pos.z);
+    c.position.set(h.pos.x, h.visY + mv.eye + (h.move ? 0 : bob), h.pos.z);
     c.rotation.set(h.pitch, h.yaw, mv.tilt);
   } else {
     // float up and look at where you got splatted
     c.position.x += (h.pos.x + Math.sin(h.yaw) * 4 - c.position.x) * 0.05;
     c.position.z += (h.pos.z + Math.cos(h.yaw) * 4 - c.position.z) * 0.05;
-    c.position.y += (6 - c.position.y) * 0.05;
+    c.position.y += (h.pos.y + 6 - c.position.y) * 0.05;
     c.rotation.x += (-0.9 - c.rotation.x) * 0.05;
   }
   // your arms + marker: bob while running, kick back when you shoot
