@@ -167,7 +167,8 @@ const BOT_NAMES = [
 ];
 const PLAYER_SPEED = 7;       // how fast humans run
 const SPRINT_SPEED = 10;      // solo mode Shift sprint
-const BOT_SPEED = 5.6;        // how fast bots run
+const BOT_SPEED = 6.8;        // how fast bots sprint when heading somewhere
+const BOT_WALK = 3.2;         // how fast bots walk while fighting
 const TURN_SPEED = 2.8;       // keyboard turning speed
 const FIRE_DELAY = 0.22;      // seconds between your shots
 const BALL_SPEED = 42;        // paintball speed
@@ -881,7 +882,11 @@ const _footFwd = new THREE.Vector3();
 // Walking / running / strafing / aiming poses, worked out every frame
 function animateCharacter(p, dt) {
   const r = p.mesh.userData;
-  const sp = Math.hypot(p.vel.x, p.vel.z), run = Math.min(1, sp / PLAYER_SPEED);
+  const sp = p.move ? 0 : Math.hypot(p.vel.x, p.vel.z);
+  const moving = Math.min(1, sp / 1.5);                         // 0 = standing still, 1 = moving
+  const runTarget = clamp((sp - 4) / 2.5, 0, 1);                // 0 = walking, 1 = running
+  r.runAmt = (r.runAmt || 0) + (runTarget - (r.runAmt || 0)) * Math.min(1, dt * 6);
+  const run = r.runAmt, walk = 1 - run;
   // which way are we moving compared to where we face?
   let rel = 0, back = false;
   if (sp > 0.4) {
@@ -892,9 +897,12 @@ function animateCharacter(p, dt) {
   const hipTarget = p.move ? 0 : -clamp(rel, -1.1, 1.1);
   r.hipYaw += angleDiff(r.hipYaw, hipTarget) * Math.min(1, dt * 10);
   r.hips.rotation.y = r.hipYaw;
-  p.gait = (p.gait || 0) + sp * dt * 1.35 * (back ? -1 : 1);
-  const stride = 0.36 * run, lift = 0.17 * run;
-  const hipY = 0.95 - 0.05 * run + 0.035 * run * Math.abs(Math.sin(p.gait));
+  // longer steps when running; step speed matches ground speed so feet don't skate
+  const stride = (0.34 * walk + 0.6 * run) * moving;
+  p.gait = (p.gait || 0) + (sp / Math.max(stride, 0.15)) * dt * (back ? -1 : 1);
+  const sw = Math.abs(Math.sin(p.gait));
+  // walking: hips dip as the legs spread; running: hips bounce up in the air between steps
+  const hipY = 0.975 - moving * (walk * 0.06 * sw + run * (0.07 - 0.045 * sw));
   r.hips.position.y = hipY;
   const breathe = Math.sin(clock * 2.2 + p.mesh.id) * 0.012;
   for (const L of r.legs) {
@@ -902,8 +910,10 @@ function animateCharacter(p, dt) {
     else if (p.move) L.target.set(L.s * 0.13, -0.42, -0.22);
     else {
       const ph = p.gait + (L.s > 0 ? Math.PI : 0);
-      const up = Math.max(0, Math.cos(ph) * (back ? -1 : 1)) * lift;
-      L.target.set(L.s * 0.11, 0.085 + up - hipY, -Math.sin(ph) * stride);
+      const swing = Math.max(0, Math.cos(ph) * (back ? -1 : 1));       // foot is in the air, coming forward
+      const kick = swing * Math.max(0, -Math.sin(ph) * (back ? -1 : 1)); // early swing: heel kicks up behind when running
+      const up = swing * (0.09 * walk + 0.2 * run) * moving + kick * 0.28 * run * moving;
+      L.target.set(L.s * 0.105, 0.085 + up - hipY, -Math.sin(ph) * stride + kick * 0.18 * run * moving);
     }
     solveIK(L.hip, L.target, 0.44, 0.43, _footFwd.set(0, 0.2, -1), L.knee, L.ankle);
     limbBetween(L.thigh, L.hip, L.knee);
@@ -914,12 +924,13 @@ function animateCharacter(p, dt) {
     L.foot.rotation.x = L.sole.rotation.x = clamp((L.ankle.y + hipY - 0.085) * 1.5, 0, 0.5);
   }
   // upper body: lean into the run, tilt to aim, sway a little
-  let lean = back ? -0.05 * run : 0.2 * run;
+  let lean = back ? -0.04 * moving : moving * (0.04 * walk + 0.3 * run);
   if (p.move && p.move.type === 'slide') lean = 0.8; // sit up so the marker still points forward
   if (p.move && p.move.type === 'roll') lean = 0.7;
   r.spine.position.y = hipY + 0.05;
   r.spine.rotation.x = p.pitch * 0.45 - lean + breathe;
-  r.spine.rotation.z = Math.sin(p.gait) * 0.05 * run;
+  r.spine.rotation.z = Math.sin(p.gait) * (0.03 * walk + 0.05 * run) * moving;
+  r.spine.rotation.y = Math.sin(p.gait) * (0.04 * walk + 0.08 * run) * moving; // shoulders twist against the legs
   r.head.rotation.x = p.pitch * 0.45;
 }
 
@@ -1308,7 +1319,7 @@ function botThink(p, dt) {
     const fw = fwdOf(p.yaw), rt = rightOf(p.yaw), f = d > 20 ? 0.7 : d < 7 ? -0.6 : 0;
     mx = fw.x * f + rt.x * b.strafe; mz = fw.z * f + rt.z * b.strafe;
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
-    speed = BOT_SPEED * 0.8;
+    speed = BOT_WALK;
     if (b.react <= 0 && Math.abs(diff) < 0.12 && p.fireCd <= 0) {
       wantFire = true;
       const ey = want + rand(-0.05, 0.05), hd = Math.hypot(ax, az);
