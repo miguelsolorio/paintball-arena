@@ -179,7 +179,7 @@ const EYE = 1.7;              // camera height
 const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
 const HIT_RADIUS = 0.65;
 const STEP_H = 0.45;          // how high a step you can walk up
-const TOWER_H = 3.0;          // height of the sniper tower floors      // how wide the paintball hit zone is around a player
+const TOWER_H = 4.0;          // height of the sniper tower floors      // how wide the paintball hit zone is around a player
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
 const ROLL_SPEED = 12, ROLL_TIME = 0.5;      // C while moving left/right
@@ -465,9 +465,9 @@ for (const [type, x, z, a, b, c] of HALF_LAYOUT) {
 addBox(0, 0, 3, 3, 3.2, 'crate');
 // Sniper towers at the halfway point (anyone can climb them)
 const TOWERS = [];
-const TOWER_P = 2.2, STAIR_W = 2.0, STAIR_N = 9, STAIR_D = 0.6, RAIL_H = 1.05;
+const TOWER_P = 2.2, STAIR_W = 2.4, STAIR_N = 9, STAIR_D = 0.6, RAIL_H = 1.05, ROOF_GAP = 2.4;
 function addTower(tz) {
-  const dir = tz > 0 ? -1 : 1;                  // stairs point toward the middle of the map
+  const dir = tz > 0 ? 1 : -1;                  // stairs go down the outside, away from the crossfire
   const zEdge = tz + dir * TOWER_P, run = STAIR_N * STAIR_D;
   const ob = (x, z, w, d, y0, h, extra = {}) => obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0, h, ...extra });
   const box = (w, h, d, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)); m.position.set(x, y, z); scene.add(m); return m; };
@@ -476,8 +476,8 @@ function addTower(tz) {
   // corner posts
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * (TOWER_P - 0.15), z = tz + sz * (TOWER_P - 0.15);
-    ob(x, z, 0.3, 0.3, 0, TOWER_H);
-    box(0.3, TOWER_H + RAIL_H + 0.1, 0.3, woodTrim, x, (TOWER_H + RAIL_H + 0.1) / 2, z);
+    ob(x, z, 0.3, 0.3, 0, TOWER_H + ROOF_GAP);
+    box(0.3, TOWER_H + ROOF_GAP, 0.3, woodTrim, x, (TOWER_H + ROOF_GAP) / 2, z);
   }
   // floor + beams under it
   ob(0, tz, TOWER_P * 2, TOWER_P * 2, TOWER_H - 0.2, TOWER_H);
@@ -506,7 +506,7 @@ function addTower(tz) {
   }
   // handrails (you can't fall off the side of the stairs)
   for (const s of [-1, 1]) {
-    const x = s * (STAIR_W / 2 + 0.05), zA = zEdge + dir * run, yA = 0.3 + 0.9, yB = TOWER_H + RAIL_H;
+    const x = s * (STAIR_W / 2 + 0.05), zA = zEdge + dir * run, yA = TOWER_H / (STAIR_N + 1) + 0.9, yB = TOWER_H + RAIL_H;
     ob(x, zEdge + dir * run / 2, 0.1, run, 0, yB, { noBall: true });
     const len = Math.hypot(run, yB - yA), r = box(0.07, 0.07, len, woodTrim, x, (yA + yB) / 2, (zA + zEdge) / 2);
     r.lookAt(x, yB, zEdge);
@@ -515,9 +515,20 @@ function addTower(tz) {
       box(0.08, top, 0.08, woodTrim, x, top / 2, z);
     }
   }
-  TOWERS.push({ tz, dir, zEdge, foot: { x: 0, z: zEdge + dir * (run + 1.2) }, mid: { x: 0, z: zEdge + dir * run / 2 }, entry: { x: 0, z: zEdge - dir * 0.7 } });
+  // roof: a beam frame + a low metal pyramid on top
+  const ry = TOWER_H + ROOF_GAP, roofMat = std(0x4d5a45, 0.55, 0.35, { flatShading: true });
+  ob(0, tz, TOWER_P * 2 + 0.6, TOWER_P * 2 + 0.6, ry - 0.05, ry + 0.25);
+  ob(0, tz, TOWER_P * 1.2, TOWER_P * 1.2, ry + 0.25, ry + 0.75);
+  for (const s of [-1, 1]) {
+    box(TOWER_P * 2 + 0.1, 0.18, 0.18, woodTrim, 0, ry, tz + s * (TOWER_P - 0.15));
+    box(0.18, 0.18, TOWER_P * 2 + 0.1, woodTrim, s * (TOWER_P - 0.15), ry, tz);
+  }
+  const roof = box(1, 1, 1, roofMat, 0, ry + 0.55, tz);
+  roof.geometry = new THREE.ConeGeometry((TOWER_P + 0.45) * Math.SQRT2, 1.0, 4, 1); roof.rotation.y = Math.PI / 4;
+  const lip = box((TOWER_P + 0.45) * 2, 0.08, (TOWER_P + 0.45) * 2, roofMat, 0, ry + 0.06, tz);
+  TOWERS.push({ tz, dir, zEdge, foot: { x: 0, z: zEdge + dir * (run + 0.8) }, mid: { x: 0, z: zEdge + dir * run / 2 }, entry: { x: 0, z: zEdge - dir * 0.7 } });
 }
-addTower(-20); addTower(20);
+addTower(-18); addTower(18);
 // Outer walls (invisible, for collisions)
 addBox(-AX - 0.5, 0, 1, AZ * 2 + 2, 3, 'edge'); addBox(AX + 0.5, 0, 1, AZ * 2 + 2, 3, 'edge');
 addBox(0, -AZ - 0.5, AX * 2, 1, 3, 'edge'); addBox(0, AZ + 0.5, AX * 2, 1, 3, 'edge');
@@ -1377,7 +1388,7 @@ function pickGoal(p) {
   }
   if (!best) return { x: rand(-10, 10), z: rand(-15, 15) };
   if (best.pos.y > 1) // enemy up a tower: get some distance so you can see over the wall
-    return { x: clamp(best.pos.x + (p.pos.x < best.pos.x ? -11 : 11), -AX + 2, AX - 2), z: clamp(best.pos.z + rand(-6, 6), -AZ + 2, AZ - 2) };
+    return { x: clamp(best.pos.x + (p.pos.x < best.pos.x ? -14 : 14), -AX + 2, AX - 2), z: clamp(best.pos.z + rand(-6, 6), -AZ + 2, AZ - 2) };
   return { x: best.pos.x, z: clamp(best.pos.z + (bd > 20 ? p.bot.flank : 0), -AZ + 2, AZ - 2) };
 }
 
@@ -1443,7 +1454,7 @@ function botThink(p, dt) {
     } else if (m.phase === 'down' && m.i >= m.pts.length) { b.mission = null; b.path = null; }
     speed = m.phase === 'snipe' ? BOT_WALK * 0.6 : BOT_WALK + 0.8;
     if (b.target) aim = botAim(p, b.target, dt).aim;
-  } else if (b.target) {
+  } else if (b.target && !m) {
     const r = botAim(p, b.target, dt); aim = r.aim;
     if (b.strafeT <= 0) { b.strafeT = rand(0.6, 1.5); b.strafe = Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? -1 : 1); }
     const fw = fwdOf(p.yaw), rt = rightOf(p.yaw), f = r.d > 20 ? 0.7 : r.d < 7 ? -0.6 : 0;
@@ -1461,8 +1472,9 @@ function botThink(p, dt) {
     if (b.path && b.pi < b.path.length) {
       const w = b.path[b.pi], dx = w.x - p.pos.x, dz = w.z - p.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.8) b.pi++;
-      else { p.yaw += clamp(angleDiff(p.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt); mx = dx / d; mz = dz / d; }
+      else { if (!b.target) p.yaw += clamp(angleDiff(p.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt); mx = dx / d; mz = dz / d; }
     } else b.path = null;
+    if (b.target) { aim = botAim(p, b.target, dt).aim; speed = BOT_WALK + 1.5; } // heading for a tower: shoot on the move
   }
   if (b.mission && b.mission.phase === 'go') {
     const T = b.mission.tower, mm = b.mission;
