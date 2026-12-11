@@ -194,9 +194,9 @@ const CARRY_BOOST = 1.2;      // flag carriers run this much faster (but can't s
 const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
 const EYE = 1.7;              // camera height
 const BODY_WIDTH = 1.22, BODY_HEIGHT = 1.06;  // how chunky / tall players look
-const HIT_RADIUS = 0.65;
+const HIT_RADIUS = 0.65;      // how wide the paintball hit zone is around a player
 const STEP_H = 0.45;          // how high a step you can walk up
-const TOWER_H = 4.0;          // height of the sniper tower floors      // how wide the paintball hit zone is around a player
+const TOWER_H = 4.0;          // height of the sniper tower floors
 const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
 const ROLL_SPEED = 12, ROLL_TIME = 0.5;      // C while moving left/right
@@ -320,6 +320,26 @@ document.getElementById('game').appendChild(renderer.domElement);
 const std = (color, roughness = 0.8, metalness = 0, extra = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
+// A box with rounded edges (soft and inflated-looking instead of sharp and blocky)
+function roundedBoxGeo(w, h, d, r, k = 4) {
+  const n = 2 * k + 1, g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+  const half = [w / 2, h / 2, d / 2], rr = Math.min(r, w / 2, h / 2, d / 2) * 0.999, u0 = 0.5 / n;
+  const pos = g.attributes.position, nor = g.attributes.normal, v = [0, 0, 0], inner = [0, 0, 0], nn = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v[0] = pos.getX(i); v[1] = pos.getY(i); v[2] = pos.getZ(i);
+    for (let a = 0; a < 3; a++) {
+      const au = Math.abs(v[a]), sg = Math.sign(v[a]), flat = half[a] - rr;
+      v[a] = au <= u0 + 1e-6 ? sg * (au / u0) * flat : sg * (flat + ((au - u0) / (0.5 - u0)) * rr);
+      inner[a] = clamp(v[a], -flat, flat);
+    }
+    nn.set(v[0] - inner[0], v[1] - inner[1], v[2] - inner[2]);
+    const L = nn.length();
+    if (L > 1e-6) { nn.multiplyScalar(1 / L); pos.setXYZ(i, inner[0] + nn.x * rr, inner[1] + nn.y * rr, inner[2] + nn.z * rr); nor.setXYZ(i, nn.x, nn.y, nn.z); }
+    else pos.setXYZ(i, v[0], v[1], v[2]);
+  }
+  return g;
+}
+
 const scene = new THREE.Scene();
 const SUN_DIR = new THREE.Vector3(0.45, 0.62, 0.33).normalize();
 // Sky dome: blue gradient + glowing sun
@@ -421,6 +441,32 @@ function bunkerTex(a, b) {
   });
 }
 const BUNKER_STYLES = [['#f2c21b', '#1f2023'], ['#ff7a1a', '#1f2023'], ['#e9e9e9', '#2a5b3a']].map(([a, b]) => ({ tex: bunkerTex(a, b), cap: a }));
+// Air-filled vinyl bunkers like modern speedball fields: two-tone panels, stitched seams, wrinkles
+function inflatableTex(a, b) {
+  return canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = a; g.fillRect(0, 0, w, h);
+    g.fillStyle = b; g.fillRect(0, h * 0.64, w, h * 0.36); g.fillRect(0, 0, w, h * 0.07);
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(w * 0.3, h * 0.22, w * 0.4, h * 0.24);       // blank logo patch
+    g.fillStyle = 'rgba(0,0,0,.3)'; for (const y of [h * 0.07, h * 0.64]) g.fillRect(0, y - 1.5, w, 3);
+    for (let i = 1; i < 4; i++) g.fillRect(i * w / 4 - 1, 0, 2, h);                                // panel seams
+    g.setLineDash([5, 4]); g.lineWidth = 1.3; g.strokeStyle = 'rgba(255,255,255,.4)';
+    for (const y of [h * 0.07 + 5, h * 0.64 - 5]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    for (let i = 1; i < 4; i++) for (const o of [-4, 4]) { g.beginPath(); g.moveTo(i * w / 4 + o, 0); g.lineTo(i * w / 4 + o, h); g.stroke(); }
+    g.setLineDash([]);
+    for (let i = 0; i < 45; i++) { // soft wrinkles
+      g.strokeStyle = Math.random() < 0.5 ? `rgba(0,0,0,${rand(0.03, 0.08)})` : `rgba(255,255,255,${rand(0.04, 0.09)})`;
+      g.lineWidth = rand(2, 7); const x = rand(0, w), y = rand(0, h);
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + rand(-30, 30), y + rand(-20, 20), x + rand(-60, 60), y + rand(-25, 25)); g.stroke();
+    }
+    for (let i = 0; i < 4; i++) { g.globalAlpha = rand(0.25, 0.5); g.drawImage(splatCanvas(90, OLD_PAINT[(Math.random() * 5) | 0]), rand(0, w - 90), rand(0, h - 90)); }
+    g.globalAlpha = 1;
+    const gr = g.createLinearGradient(0, h, 0, h * 0.75); gr.addColorStop(0, 'rgba(60,45,25,.5)'); gr.addColorStop(1, 'rgba(60,45,25,0)');
+    g.fillStyle = gr; g.fillRect(0, h * 0.75, w, h * 0.25);
+  });
+}
+const vinyl = map => new THREE.MeshPhysicalMaterial({ map, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 });
+const INFLATE_STYLES = [['#f2c21b', '#1f2023'], ['#ff7a1a', '#1f2023'], ['#ecece6', '#2a5b3a'], ['#9bd12a', '#1f2023']].map(([a, b]) => vinyl(inflatableTex(a, b)));
+const CAN_STYLES = BUNKER_STYLES.map(st => vinyl(st.tex));
 const netTex = canvasTex(64, 64, (g, w) => {
   g.strokeStyle = '#000'; g.lineWidth = 3;
   for (const i of [1.5, 33.5]) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, w); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
@@ -437,30 +483,47 @@ const woodTrim = std(0x5e4027, 0.85);
 const crateMat = std(0xffffff, 0.85, 0, { map: crateTex });
 let bunkerCount = 0;
 
+const ropeGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 5), stakeGeo = new THREE.CylinderGeometry(0.02, 0.01, 0.18, 6);
+const ropeMat = std(0x161616, 0.8), stakeMat = std(0x8a8f96, 0.35, 0.8), _rope = new THREE.Vector3(), _ropeUp = new THREE.Vector3(0, 1, 0);
+// tie-down strap from a bunker to a stake in the ground
+function rope(ax, ay, az, bx, bz) {
+  _rope.set(bx - ax, -ay, bz - az); const len = _rope.length();
+  const m = new THREE.Mesh(ropeGeo, ropeMat); m.scale.y = len; m.position.set((ax + bx) / 2, ay / 2, (az + bz) / 2);
+  m.quaternion.setFromUnitVectors(_ropeUp, _rope.normalize()); scene.add(m);
+  const st = new THREE.Mesh(stakeGeo, stakeMat); st.position.set(bx, 0.05, bz); scene.add(st);
+}
 function addBox(x, z, w, d, h, style) {
   obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h });
   if (style === 'edge') return; // outer walls are invisible – the nets show where they are
-  let mat;
-  if (style === 'crate') mat = crateMat;
-  else { const t = plyTex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(w, d) / 2.6, h / 2.6); mat = std(0xffffff, 0.85, 0, { map: t }); }
-  const m = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat));
-  m.position.set(x, h / 2, z); scene.add(m);
-  if (style !== 'crate') { // 2x4 frame on top and at the ends
-    const top = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.1, d + 0.08), woodTrim)); top.position.set(x, h + 0.05, z); scene.add(top);
-    const long = w > d;
-    for (const s of [-1, 1]) {
-      const post = shadowy(new THREE.Mesh(new THREE.BoxGeometry(long ? 0.1 : w + 0.08, h, long ? d + 0.08 : 0.1), woodTrim));
-      post.position.set(x + (long ? s * w / 2 : 0), h / 2, z + (long ? 0 : s * d / 2)); scene.add(post);
-    }
+  if (style === 'crate') { // wooden crate with softened edges
+    const m = shadowy(new THREE.Mesh(roundedBoxGeo(w, h, d, 0.05, 2), crateMat)); m.position.set(x, h / 2, z); scene.add(m);
+    return;
   }
+  // inflatable wall bunker
+  const m = shadowy(new THREE.Mesh(roundedBoxGeo(w, h, d, Math.min(w, d) * 0.45, 5), INFLATE_STYLES[bunkerCount++ % INFLATE_STYLES.length]));
+  m.position.set(x, h / 2, z); scene.add(m);
+  const long = w > d, L = Math.max(w, d) / 2, T = Math.min(w, d) / 2;
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    const ax = long ? x + a * (L - 0.45) : x + b * T, az = long ? z + b * T : z + a * (L - 0.45);
+    rope(ax, h * 0.62, az, ax + (long ? a * 0.25 : b * 0.7), az + (long ? b * 0.7 : a * 0.25));
+  }
+}
+// inflatable "can" bunker: bulging sides and a dome on top
+function canGeo(r, h) {
+  const P = [], c = Math.min(0.22, r * 0.25), domeH = r * 0.5, top = h - domeH;
+  P.push(new THREE.Vector2(0.001, 0));
+  for (let i = 0; i <= 4; i++) { const a = -Math.PI / 2 + (i / 4) * Math.PI / 2; P.push(new THREE.Vector2(r - c + Math.cos(a) * c, c + Math.sin(a) * c)); }
+  for (let i = 1; i < 6; i++) { const t = i / 6; P.push(new THREE.Vector2(r * (1 + 0.03 * Math.sin(t * Math.PI)), c + t * (top - c))); }
+  for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI / 2; P.push(new THREE.Vector2(Math.max(0.001, Math.cos(a) * r), top + Math.sin(a) * domeH)); }
+  return new THREE.LatheGeometry(P, 44);
 }
 function addCyl(x, z, r, h) {
   obstacles.push({ kind: 'cyl', x, z, r, h });
-  const st = BUNKER_STYLES[bunkerCount++ % BUNKER_STYLES.length];
-  const body = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.02, h - r * 0.5, 40, 1), std(0xffffff, 0.45, 0, { map: st.tex })));
-  body.position.set(x, (h - r * 0.5) / 2, z); body.rotation.y = rand(0, 6); scene.add(body);
-  const cap = shadowy(new THREE.Mesh(new THREE.SphereGeometry(r, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2), std(st.cap, 0.45)));
-  cap.scale.y = 0.5; cap.position.set(x, h - r * 0.5, z); scene.add(cap);
+  const body = shadowy(new THREE.Mesh(canGeo(r, h), CAN_STYLES[bunkerCount++ % CAN_STYLES.length]));
+  body.position.set(x, 0, z); body.rotation.y = rand(0, 6); scene.add(body);
+  const a0 = rand(0, 6);
+  for (let i = 0; i < 3; i++) { const a = a0 + i * Math.PI * 2 / 3, ca = Math.cos(a), sa = Math.sin(a);
+    rope(x + ca * r * 0.98, h * 0.45, z + sa * r * 0.98, x + ca * (r + 0.6), z + sa * (r + 0.6)); }
 }
 
 // One half of the map, mirrored to the other side so it's fair
@@ -844,19 +907,47 @@ const MAT = {
   strap: std(0x0f1012, 0.75), metal: std(0x34383f, 0.32, 0.85), metalLight: std(0xbcc2cb, 0.22, 0.95),
   rubber: std(0x131313, 0.9), lens: std(0x1d2a4a, 0.04, 1.0, { envMapIntensity: 2.2 }), vent: std(0x50555c, 0.45, 0.7),
   pod: std(0x1e2228, 0.5, 0.1),
+  gunmetal: std(0x2a2d33, 0.32, 0.85), slot: std(0x050506, 0.9),
+  carbon: std(0xffffff, 0.3, 0.35, { map: canvasTex(64, 64, (g, w) => {   // carbon-fiber weave for the air tank
+    g.fillStyle = '#121315'; g.fillRect(0, 0, w, w);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const gr = (x + y) % 2 ? g.createLinearGradient(x * 8, 0, x * 8 + 8, 0) : g.createLinearGradient(0, y * 8, 0, y * 8 + 8);
+      gr.addColorStop(0, '#1b1c20'); gr.addColorStop(0.5, '#3a3d44'); gr.addColorStop(1, '#1b1c20'); g.fillStyle = gr; g.fillRect(x * 8 + 0.5, y * 8 + 0.5, 7, 7);
+    } }, 3, 6) }),
+  smoke: std(0x1c1e22, 0.12, 0.35, { transparent: true, opacity: 0.93 }),
+  led: new THREE.MeshBasicMaterial({ color: 0x39ff6a }),
+  gauge: std(0xf2f2f2, 0.4),
 };
+const hexCss = n => '#' + n.toString(16).padStart(6, '0');
+// Pro-style jersey print: bold diagonal panel, pinstripe, fabric texture
+function jerseyTex(t) {
+  return canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = hexCss(t.mat); g.fillRect(0, 0, w, h);
+    g.fillStyle = hexCss(t.dark);
+    g.beginPath(); g.moveTo(0, h * 0.58); g.lineTo(w, h * 0.18); g.lineTo(w, h * 0.38); g.lineTo(0, h * 0.78); g.fill();
+    g.fillRect(0, 0, w, h * 0.09); g.fillRect(0, h * 0.93, w, h * 0.07);
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    g.beginPath(); g.moveTo(0, h * 0.82); g.lineTo(w, h * 0.42); g.lineTo(w, h * 0.45); g.lineTo(0, h * 0.85); g.fill();
+    for (let y = 0; y < h; y += 6) for (let x = (y / 6) % 2 * 3; x < w; x += 6) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(x, y, 3, 3); } // mesh fabric
+    for (let i = 0; i < 30; i++) { g.strokeStyle = `rgba(0,0,0,${rand(0.04, 0.1)})`; g.lineWidth = rand(2, 5); const x = rand(0, w), y = rand(0, h);
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + rand(-20, 20), y + 15, x + rand(-10, 10), y + rand(25, 45)); g.stroke(); } // folds
+  });
+}
 const TEAM_MAT = TEAMS.map(t => ({
   jersey: std(t.mat, 0.88), helmet: std(t.mat, 0.28, 0.1), trim: std(t.dark, 0.55),
-  stripe: std(0xf2f2f2, 0.3), hopper: std(t.mat, 0.22, 0.05), pad: std(t.dark, 0.65),
+  stripe: std(0xf2f2f2, 0.3), hopper: std(t.mat, 0.18, 0.1), pad: std(t.dark, 0.65),
+  print: std(0xffffff, 0.85, 0, { map: jerseyTex(t) }), anod: std(t.mat, 0.25, 0.75),
 }));
 const G = {
-  thigh: new THREE.CapsuleGeometry(0.085, 0.3, 4, 10), shin: new THREE.CapsuleGeometry(0.07, 0.31, 4, 10),
-  kneePad: new THREE.SphereGeometry(0.075, 10, 8), foot: new THREE.BoxGeometry(0.11, 0.08, 0.25), sole: new THREE.BoxGeometry(0.115, 0.025, 0.26),
+  thigh: new THREE.CapsuleGeometry(0.088, 0.3, 6, 14), shin: new THREE.CapsuleGeometry(0.072, 0.31, 6, 14),
+  kneePad: new THREE.SphereGeometry(0.078, 14, 10), foot: roundedBoxGeo(0.11, 0.085, 0.26, 0.035, 2), sole: roundedBoxGeo(0.118, 0.03, 0.272, 0.012, 2),
+  pocket: roundedBoxGeo(0.05, 0.12, 0.11, 0.015, 2), shoeBand: new THREE.BoxGeometry(0.114, 0.014, 0.13), markGeo: new THREE.PlaneGeometry(0.34, 0.34),
   pelvis: new THREE.CapsuleGeometry(0.14, 0.13, 4, 12), belt: new THREE.CylinderGeometry(0.165, 0.165, 0.06, 16),
   podPack: new THREE.BoxGeometry(0.3, 0.12, 0.08), pod: new THREE.CylinderGeometry(0.034, 0.034, 0.2, 10), podLid: new THREE.CylinderGeometry(0.037, 0.037, 0.03, 10),
-  chest: new THREE.CapsuleGeometry(0.17, 0.2, 6, 16), shoulder: new THREE.SphereGeometry(0.08, 12, 10),
-  collar: new THREE.CylinderGeometry(0.075, 0.09, 0.07, 14), upperArm: new THREE.CapsuleGeometry(0.058, 0.17, 4, 10),
-  foreArm: new THREE.CapsuleGeometry(0.05, 0.17, 4, 10), hand: new THREE.SphereGeometry(0.052, 12, 10), elbow: new THREE.SphereGeometry(0.06, 10, 8),
+  chest: new THREE.CapsuleGeometry(0.17, 0.2, 8, 24), shoulder: new THREE.SphereGeometry(0.085, 16, 12),
+  collar: new THREE.CylinderGeometry(0.075, 0.09, 0.07, 18), upperArm: new THREE.CapsuleGeometry(0.064, 0.17, 6, 14),
+  foreArm: new THREE.CapsuleGeometry(0.052, 0.17, 6, 14), hand: roundedBoxGeo(0.062, 0.085, 0.095, 0.026, 2), elbow: new THREE.SphereGeometry(0.066, 14, 10),
+  knuckle: roundedBoxGeo(0.066, 0.03, 0.045, 0.01, 1),
   // helmet
   shell: new THREE.SphereGeometry(0.155, 28, 20), stripe: new THREE.TorusGeometry(0.157, 0.013, 8, 32, Math.PI),
   peak: new THREE.BoxGeometry(0.21, 0.014, 0.14), gogFrame: new THREE.BoxGeometry(0.2, 0.075, 0.06), lens: new THREE.BoxGeometry(0.175, 0.056, 0.02),
@@ -889,32 +980,77 @@ function solveIK(S, T, a, b, pole, outJoint, outEnd) {
   outJoint.copy(S).addScaledVector(_b, a * cosA).addScaledVector(_c, a * sinA);
 }
 
+// Modern speedball marker: sleek body, two-piece ported barrel, big loader on top, carbon air tank as the stock
+const MK = {
+  body: roundedBoxGeo(0.048, 0.07, 0.25, 0.014, 2), cut: new THREE.BoxGeometry(0.004, 0.011, 0.12), eye: roundedBoxGeo(0.006, 0.042, 0.075, 0.003, 1),
+  neck: new THREE.CylinderGeometry(0.02, 0.022, 0.05, 16), lever: roundedBoxGeo(0.03, 0.008, 0.014, 0.003, 1),
+  loader: (() => { const P = []; for (let i = 0; i <= 18; i++) { const t = i / 18; P.push(new THREE.Vector2(Math.max(0.002, Math.sin(Math.PI * Math.pow(t, 0.75)) * (0.058 + 0.04 * t)), t * 0.31 - 0.155)); }
+    const g = new THREE.LatheGeometry(P, 28); g.rotateX(Math.PI / 2); return g; })(),
+  lid: new THREE.SphereGeometry(0.056, 20, 12), lidSeam: new THREE.TorusGeometry(0.07, 0.0035, 6, 28),
+  bBack: new THREE.CylinderGeometry(0.021, 0.022, 0.17, 18), bFront: new THREE.CylinderGeometry(0.0175, 0.019, 0.27, 18),
+  collar: new THREE.CylinderGeometry(0.024, 0.024, 0.022, 18), port: new THREE.TorusGeometry(0.0178, 0.0032, 6, 18), tip: new THREE.CylinderGeometry(0.0205, 0.0195, 0.014, 18),
+  frame: roundedBoxGeo(0.032, 0.03, 0.13, 0.008, 2), fore: roundedBoxGeo(0.03, 0.105, 0.042, 0.012, 2), grip: roundedBoxGeo(0.034, 0.115, 0.052, 0.013, 2),
+  gripPanel: roundedBoxGeo(0.005, 0.07, 0.03, 0.002, 1),
+  guard: (() => { const g = new THREE.TorusGeometry(0.026, 0.004, 6, 16, Math.PI); g.rotateZ(Math.PI); g.rotateY(Math.PI / 2); return g; })(),
+  trig: new THREE.BoxGeometry(0.006, 0.034, 0.01), led: new THREE.SphereGeometry(0.004, 6, 4),
+  asa: roundedBoxGeo(0.032, 0.03, 0.05, 0.008, 1), reg: new THREE.CylinderGeometry(0.028, 0.03, 0.06, 18), gauge: new THREE.CylinderGeometry(0.012, 0.012, 0.008, 14),
+  tank: new THREE.CapsuleGeometry(0.045, 0.24, 8, 20), cover: new THREE.CylinderGeometry(0.049, 0.049, 0.15, 20),
+  fingers: roundedBoxGeo(0.042, 0.075, 0.026, 0.011, 2), thumb: new THREE.CapsuleGeometry(0.011, 0.035, 4, 8),
+};
 function makeMarker(team, firstPerson = false) {
   const g = new THREE.Group(), tm = TEAM_MAT[team];
-  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = !firstPerson; g.add(m); return m; };
-  add(G.mBody, MAT.metal, 0, 0, 0);
-  add(G.mBarrel, MAT.metal, 0, 0.015, -0.35, Math.PI / 2);
-  add(G.mTip, MAT.metalLight, 0, 0.015, -0.55, Math.PI / 2);
-  add(G.mGrip, MAT.rubber, 0, -0.095, 0.07, -0.25);
-  add(G.mFore, MAT.rubber, 0, -0.085, -0.09, -0.1);
-  add(G.mGuard, MAT.metal, 0, -0.065, -0.005);
-  add(G.mNeck, MAT.metal, 0, 0.07, -0.02);
-  add(G.mHopper, tm.hopper, 0, 0.145, 0.0).scale.set(0.85, 0.8, 1.3);
-  add(G.mTank, MAT.metalLight, 0, -0.005, 0.26, Math.PI / 2);
-  add(G.mTankCap, MAT.metalLight, 0, -0.005, 0.37);
-  g.userData.grip = new THREE.Vector3(0, -0.13, 0.08);     // where the right hand holds it
-  g.userData.foregrip = new THREE.Vector3(0, -0.11, -0.09); // where the left hand holds it
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = !firstPerson; g.add(m); return m; };
+  const Z = Math.PI / 2;
+  add(MK.body, MAT.gunmetal, 0, 0, -0.03);
+  for (const s of [-1, 1]) {
+    add(MK.cut, MAT.slot, s * 0.0245, 0.012, -0.07); add(MK.cut, MAT.slot, s * 0.0245, -0.012, -0.07);
+    add(MK.eye, tm.anod, s * 0.026, 0.004, 0.035);
+  }
+  add(MK.neck, tm.anod, 0, 0.056, -0.005); add(MK.lever, MAT.gunmetal, 0.024, 0.062, -0.005);
+  // loader: smoky shell, team-colored lid
+  const ls = firstPerson ? 0.72 : 1, ly = firstPerson ? -0.03 : 0; // a bit smaller in your own view so it doesn't block the screen
+  add(MK.loader, MAT.smoke, 0, 0.14 * ls + 0.03 * (1 - ls) + ly, 0.03).scale.set(0.82 * ls, 1.05 * ls, ls);
+  add(MK.lid, tm.hopper, 0, 0.19 * ls + 0.03 * (1 - ls) + ly, -0.035 * ls).scale.set(0.92 * ls, 0.42 * ls, 1.45 * ls);
+  add(MK.lidSeam, MAT.rubber, 0, 0.14 * ls + 0.03 * (1 - ls) + ly, 0.03, 0, Z).scale.set(ls, 1.25 * ls, ls);
+  // barrel
+  add(MK.bBack, MAT.gunmetal, 0, 0.012, -0.24, Z);
+  add(MK.collar, MAT.metalLight, 0, 0.012, -0.325, Z);
+  add(MK.bFront, MAT.gunmetal, 0, 0.012, -0.46, Z);
+  for (let i = 0; i < 4; i++) add(MK.port, MAT.slot, 0, 0.012, -0.515 - i * 0.02);
+  add(MK.tip, tm.anod, 0, 0.012, -0.592, Z);
+  // frame, trigger, grips
+  add(MK.frame, MAT.gunmetal, 0, -0.048, -0.03);
+  add(MK.fore, MAT.rubber, 0, -0.112, -0.088, -0.12);
+  add(MK.guard, MAT.gunmetal, 0, -0.064, -0.028);
+  add(MK.trig, MAT.metalLight, 0, -0.074, -0.024, 0.25);
+  add(MK.grip, MAT.rubber, 0, -0.1, 0.05, -0.28);
+  for (const s of [-1, 1]) add(MK.gripPanel, tm.anod, s * 0.018, -0.1, 0.052, -0.28);
+  add(MK.led, MAT.led, 0.017, -0.05, 0.03);
+  // air: regulator + carbon tank with a team-colored cover
+  add(MK.asa, MAT.gunmetal, 0, -0.168, 0.035);
+  add(MK.reg, MAT.metalLight, 0, -0.195, 0.085, Z);
+  add(MK.gauge, MAT.gauge, 0.03, -0.195, 0.085, 0, 0, Z);
+  add(MK.tank, MAT.carbon, 0, -0.195, 0.27, Z);
+  add(MK.cover, tm.pad, 0, -0.195, 0.31, Z);
+  // gloved fingers wrapped around both grips
+  add(MK.fingers, MAT.glove, 0, -0.108, 0.02, -0.28);
+  add(MK.fingers, MAT.glove, -0.004, -0.116, -0.115, -0.12);
+  add(MK.thumb, MAT.glove, 0.022, -0.06, 0.05, 0.9);
+  g.userData.grip = new THREE.Vector3(0.004, -0.085, 0.078);     // where the right hand (palm) holds it
+  g.userData.foregrip = new THREE.Vector3(-0.012, -0.095, -0.068); // where the left hand holds it
   return g;
 }
 
-function makeArm(parent, side, shoulder, hand, pole, sleeveMat, shadows) {
+function makeArm(parent, side, shoulder, hand, pole, sleeveMat, shadows, padMat) {
   const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadows; parent.add(m); return m; };
   const elbowP = new THREE.Vector3(), handP = new THREE.Vector3();
   solveIK(shoulder, hand, 0.27, 0.27, pole, elbowP, handP);
   limbBetween(mk(G.upperArm, sleeveMat), shoulder, elbowP);
-  mk(G.elbow, sleeveMat).position.copy(elbowP);
+  mk(G.elbow, padMat || sleeveMat).position.copy(elbowP);
   limbBetween(mk(G.foreArm, sleeveMat), elbowP, handP);
-  const h = mk(G.hand, MAT.glove); h.position.copy(handP); h.scale.set(1, 0.9, 1.3);
+  const h = mk(G.hand, MAT.glove); h.position.copy(handP);
+  _d.subVectors(handP, elbowP).normalize(); h.quaternion.setFromUnitVectors(_c.set(0, 0, -1), _d); // glove follows the forearm
+  const kn = mk(G.knuckle, padMat || MAT.rubber); kn.position.copy(handP).addScaledVector(_d, 0.012); kn.quaternion.copy(h.quaternion); kn.translateY(0.035);
 }
 
 function makeCharacter(team) {
@@ -938,20 +1074,26 @@ function makeCharacter(team) {
     foot: mk(G.foot, MAT.shoe, hips), sole: mk(G.sole, MAT.sole, hips, 0, 0, 0, false),
     hip: new THREE.Vector3(s * 0.1, -0.05, 0), knee: new THREE.Vector3(), ankle: new THREE.Vector3(), target: new THREE.Vector3(),
   }));
-  // torso
-  const chest = mk(G.chest, tm.jersey, spine, 0, 0.3, 0); chest.scale.set(1.2, 1, 0.78);
+  for (const L of legs) { // cargo pocket on each thigh + colored band on each shoe
+    mk(G.pocket, MAT.pants, L.thigh, L.s * 0.08, -0.03, 0, false);
+    mk(G.shoeBand, tm.jersey, L.foot, 0, 0.012, 0.03, false);
+  }
+  // torso: printed jersey
+  const chest = mk(G.chest, tm.print, spine, 0, 0.3, 0); chest.scale.set(1.2, 1, 0.78);
+  // paint marks that show up when you get splatted (front + back)
+  const marks = [-1, 1].map(s => { const m = mk(G.markGeo, MAT.strap, spine, 0, 0.32, s * 0.142, false); m.rotation.y = s < 0 ? Math.PI : 0; m.visible = false; return m; });
   mk(G.collar, tm.trim, spine, 0, 0.56, 0);
   for (const s of [-1, 1]) mk(G.shoulder, tm.jersey, spine, s * 0.2, 0.45, -0.01);
   // marker held in both hands
   const gun = makeMarker(team); gun.position.set(0.05, 0.3, -0.34); spine.add(gun);
   const rHand = gun.position.clone().add(gun.userData.grip), lHand = gun.position.clone().add(gun.userData.foregrip);
-  makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), tm.jersey, true);
-  makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), tm.jersey, true);
+  makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), tm.jersey, true, tm.pad);
+  makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), tm.jersey, true, tm.pad);
   // full-face paintball mask
   const head = new THREE.Group(); head.position.y = 0.58; spine.add(head);
   buildMask(head, tm);
   scene.add(root);
-  root.userData = { pivot, body, hips, spine, head, legs, hipYaw: 0 };
+  root.userData = { pivot, body, hips, spine, head, legs, marks, hipYaw: 0 };
   return root;
 }
 // ---------- Paintball mask: big wraparound lens, colored frame + visor, vented face guard ----------
@@ -1043,7 +1185,8 @@ function animateCharacter(p, dt) {
   p.gait = (p.gait || 0) + (sp / Math.max(stride, 0.15)) * dt * (back ? -1 : 1);
   const sw = Math.abs(Math.sin(p.gait));
   // walking: hips dip as the legs spread; running: hips bounce up in the air between steps
-  const hipY = 0.975 - moving * (walk * 0.06 * sw + run * (0.07 - 0.045 * sw));
+  const cr = p.crouch || 0;                                     // crouching behind cover
+  const hipY = 0.975 - moving * (walk * 0.06 * sw + run * (0.07 - 0.045 * sw)) - 0.34 * cr;
   r.hips.position.y = hipY;
   const breathe = Math.sin(clock * 2.2 + p.mesh.id) * 0.012;
   for (const L of r.legs) {
@@ -1054,7 +1197,7 @@ function animateCharacter(p, dt) {
       const swing = Math.max(0, Math.cos(ph) * (back ? -1 : 1));       // foot is in the air, coming forward
       const kick = swing * Math.max(0, -Math.sin(ph) * (back ? -1 : 1)); // early swing: heel kicks up behind when running
       const up = swing * (0.09 * walk + 0.2 * run) * moving + kick * 0.28 * run * moving;
-      L.target.set(L.s * 0.105, 0.085 + up - hipY, -Math.sin(ph) * stride + kick * 0.18 * run * moving);
+      L.target.set(L.s * (0.105 + 0.04 * cr), 0.085 + up - hipY, -Math.sin(ph) * stride + kick * 0.18 * run * moving - L.s * 0.14 * cr);
     }
     solveIK(L.hip, L.target, 0.44, 0.43, _footFwd.set(0, 0.2, -1), L.knee, L.ankle);
     limbBetween(L.thigh, L.hip, L.knee);
@@ -1065,11 +1208,12 @@ function animateCharacter(p, dt) {
     L.foot.rotation.x = L.sole.rotation.x = clamp((L.ankle.y + hipY - 0.085) * 1.5, 0, 0.5);
   }
   // upper body: lean into the run, tilt to aim, sway a little
-  let lean = back ? -0.04 * moving : moving * (0.04 * walk + 0.3 * run);
+  let lean = (back ? -0.04 * moving : moving * (0.04 * walk + 0.3 * run)) + 0.22 * cr;
   if (p.move && p.move.type === 'slide') lean = 0.8; // sit up so the marker still points forward
   if (p.move && p.move.type === 'roll') lean = 0.7;
   r.spine.position.y = hipY + 0.05;
-  r.spine.rotation.x = p.pitch * 0.45 - lean + breathe;
+  const fl = p.flinch || 0; // jolt back when paint hits your spawn shield
+  r.spine.rotation.x = p.pitch * 0.45 - lean + breathe + fl * 0.35;
   r.spine.rotation.z = Math.sin(p.gait) * (0.03 * walk + 0.05 * run) * moving;
   r.spine.rotation.y = Math.sin(p.gait) * (0.04 * walk + 0.08 * run) * moving; // shoulders twist against the legs
   r.head.rotation.x = p.pitch * 0.45;
@@ -1097,11 +1241,11 @@ const vmGroups = [null, null];
 function buildViewmodel(i, team) {
   if (vmGroups[i]) vmScenes[i].remove(vmGroups[i]);
   const g = new THREE.Group(), tm = TEAM_MAT[team];
-  const gun = makeMarker(team, true); gun.position.set(0.17, -0.27, -0.56); gun.rotation.y = 0.03; g.add(gun);
+  const gun = makeMarker(team, true); gun.position.set(0.2, -0.315, -0.62); gun.rotation.y = 0.035; g.add(gun);
   gun.updateMatrix();
   const rHand = gun.userData.grip.clone().applyMatrix4(gun.matrix), lHand = gun.userData.foregrip.clone().applyMatrix4(gun.matrix);
-  makeArm(g, 1, new THREE.Vector3(0.29, -0.52, -0.06), rHand, new THREE.Vector3(1, -1, 0.4), tm.jersey, false);
-  makeArm(g, -1, new THREE.Vector3(-0.06, -0.5, -0.22), lHand, new THREE.Vector3(-1, -1, 0), tm.jersey, false);
+  makeArm(g, 1, new THREE.Vector3(0.29, -0.52, -0.06), rHand, new THREE.Vector3(1, -1, 0.4), tm.jersey, false, tm.pad);
+  makeArm(g, -1, new THREE.Vector3(-0.06, -0.5, -0.22), lHand, new THREE.Vector3(-1, -1, 0), tm.jersey, false, tm.pad);
   g.userData.recoil = 0;
   vmScenes[i].add(g); vmGroups[i] = g;
 }
@@ -1176,7 +1320,9 @@ function placeAt(p, sp) {
   p.yaw = p.team === 0 ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
   p.vel.set(0, 0, 0); p.alive = true; p.protect = SPAWN_SHIELD; p.mesh.visible = true;
   p.move = null; p.moveCd = 0;
-  p.bot.path = null; p.bot.target = null; p.bot.mission = null;
+  p.bot.path = null; p.bot.target = null; p.bot.mission = null; p.bot.cover = null;
+  p.crouch = p.crouchT = 0; p.flinch = 0; p.meshYaw = p.yaw;
+  p.mesh.userData.marks.forEach(m => m.visible = false);
 }
 
 function clearWorld() {
@@ -1365,7 +1511,12 @@ function fire(p, dx, dy, dz) {
 
 function splatPlayer(victim, shooter) {
   victim.alive = false; victim.respawnT = RESPAWN_TIME; victim.deaths++; victim.killedBy = shooter;
-  victim.mesh.visible = false;
+  // fall over instead of vanishing, with a big paint mark where the ball hit
+  victim.mesh.visible = true; victim.deathT = 0; victim.fallSide = rand(-0.5, 0.5); victim.crouch = 0;
+  const fw = fwdOf(victim.yaw), front = (shooter.pos.x - victim.pos.x) * fw.x + (shooter.pos.z - victim.pos.z) * fw.z > 0;
+  const mk = victim.mesh.userData.marks[front ? 0 : 1];
+  mk.material = splatMats[shooter.team][(Math.random() * 4) | 0]; mk.visible = true; mk.rotation.z = rand(0, 6);
+  victim.fallBack = front ? 1 : -1;
   shooter.kills++; if (game !== 'ctf') score[shooter.team]++;
   if (victim.carrying) dropFlag(victim);
   burst(victim.pos.x, victim.pos.y + 1.2, victim.pos.z, shooter.team, 18, 5);
@@ -1406,8 +1557,8 @@ function updateBalls(dt) {
       for (const pl of players) {
         if (!pl.alive || pl.team === b.team) continue;
         const dx = p.x - pl.pos.x, dz = p.z - pl.pos.z;
-        if (dx * dx + dz * dz < HIT_RADIUS * HIT_RADIUS && p.y > pl.pos.y && p.y < pl.pos.y + moveAmount(pl).hitH) {
-          if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); }
+        if (dx * dx + dz * dz < HIT_RADIUS * HIT_RADIUS && p.y > pl.pos.y && p.y < pl.pos.y + moveAmount(pl).hitH - 0.6 * (pl.crouch || 0)) {
+          if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); pl.flinch = 1; }
           else splatPlayer(pl, b.owner);
           dead = true; break;
         }
@@ -1551,6 +1702,8 @@ function botAim(p, t, dt) {
   const ax = dx + t.vel.x * lead, az = dz + t.vel.z * lead;
   const want = yawTo(ax, az), diff = angleDiff(p.yaw, want);
   p.yaw += clamp(diff, -4.5 * dt, 4.5 * dt);
+  const aimPitch = Math.atan2((t.pos.y + 1.2) - (p.pos.y + 1.35), Math.hypot(ax, az));
+  p.pitch += (aimPitch - p.pitch) * Math.min(1, dt * 6); // tilt the upper body toward the target
   let aim = null;
   if (b.react <= 0 && Math.abs(diff) < 0.12 && p.fireCd <= 0) {
     let wob = b.rush ? 0.1 : 0.05; // harder to aim while sprinting
@@ -1571,9 +1724,31 @@ function startTowerMission(p) {
   }
   if (best) p.bot.mission = { tower: best, phase: 'go', t: 25, pts: null, i: 0 };
 }
+// Find a bunker near this bot that blocks the enemy's view, plus where to peek out from
+function findCover(p, foe) {
+  let best = null, bs = 1e9;
+  for (const o of obstacles) {
+    if (o.noBall || (o.y0 || 0) > 0.3 || o.h < 1.9) continue;
+    let cx, cz, ex, ez;
+    if (o.kind === 'box') { cx = (o.minX + o.maxX) / 2; cz = (o.minZ + o.maxZ) / 2; ex = (o.maxX - o.minX) / 2; ez = (o.maxZ - o.minZ) / 2; if (ex > 8 || ez > 8 || Math.min(ex, ez) < 0.4) continue; }
+    else { cx = o.x; cz = o.z; ex = ez = o.r; }
+    const d = Math.hypot(cx - p.pos.x, cz - p.pos.z); if (d > 11) continue;
+    let dx = cx - foe.pos.x, dz = cz - foe.pos.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const along = Math.abs(dx) * ex + Math.abs(dz) * ez;
+    const q = { x: cx + dx * (along + 0.7), y: 0, z: cz + dz * (along + 0.7) }, qx = q.x, qz = q.z;
+    resolveCircle(q, 0.45);
+    if (Math.hypot(q.x - qx, q.z - qz) > 0.25) continue;                                  // spot is blocked
+    if (losClear(foe.pos.x, foe.pos.y + 1.6, foe.pos.z, q.x, 1.0, q.z)) continue;          // wouldn't hide us
+    const sc = Math.hypot(q.x - p.pos.x, q.z - p.pos.z) + d * 0.3;
+    if (sc < bs) { bs = sc; const px = -dz, pz = dx; best = { x: q.x, z: q.z, px, pz, peek: Math.abs(px) * ex + Math.abs(pz) * ez + 0.55 }; }
+  }
+  return best;
+}
 function botThink(p, dt) {
   const b = p.bot;
-  b.think -= dt; b.repath -= dt; b.strafeT -= dt; b.react -= dt;
+  b.think -= dt; b.repath -= dt; b.strafeT -= dt; b.react -= dt; b.coverCd = (b.coverCd || 0) - dt;
+  p.crouchT = 0;
+  if (!b.target) p.pitch *= 1 - Math.min(1, dt * 3);
   if (b.think <= 0) {
     b.think = rand(0.2, 0.35);
     let best = null, bd = 1e9;
@@ -1613,7 +1788,32 @@ function botThink(p, dt) {
     } else if (m.phase === 'down' && m.i >= m.pts.length) { b.mission = null; b.path = null; }
     speed = m.phase === 'snipe' ? BOT_WALK * 0.6 : BOT_WALK + 0.8;
     if (b.target) aim = botAim(p, b.target, dt).aim;
+  } else if (b.cover) {
+    // take cover: hide behind the bunker, then lean out to shoot
+    const c = b.cover, foe = c.foe; c.t -= dt; c.life -= dt;
+    if (!foe.alive || c.life <= 0 || b.rush || m || Math.hypot(foe.pos.x - p.pos.x, foe.pos.z - p.pos.z) < 5) { b.cover = null; b.coverCd = rand(2, 4); }
+    else {
+      let gx = c.x, gz = c.z;
+      if (c.phase === 'peek') { gx += c.px * c.peek * c.side; gz += c.pz * c.peek * c.side; }
+      const dx = gx - p.pos.x, dz = gz - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.25) { mx = dx / d; mz = dz / d; }
+      speed = c.phase === 'move' ? BOT_WALK + 1.5 : BOT_WALK * 0.8;
+      if (c.phase === 'move' && d < 0.4) { c.phase = 'hide'; c.t = rand(0.7, 1.5); }
+      else if (c.phase === 'hide' && c.t <= 0) {
+        c.phase = 'peek'; c.t = rand(1.3, 2.2);
+        const sides = [1, -1].filter(sd => losClear(c.x + c.px * c.peek * sd, 1.5, c.z + c.pz * c.peek * sd, foe.pos.x, foe.pos.y + 1.4, foe.pos.z));
+        c.side = sides.length ? sides[(Math.random() * sides.length) | 0] : (Math.random() < 0.5 ? 1 : -1);
+      } else if (c.phase === 'peek' && c.t <= 0) { c.phase = 'hide'; c.t = rand(0.8, 1.8); }
+      if (c.phase === 'hide') p.crouchT = 1;
+      if (b.target) aim = botAim(p, b.target, dt).aim;
+      else p.yaw += clamp(angleDiff(p.yaw, yawTo(foe.pos.x - p.pos.x, foe.pos.z - p.pos.z)), -5 * dt, 5 * dt);
+    }
   } else if (b.target && !m && !b.rush) {
+    if (b.coverCd <= 0) { // look for a bunker to fight from
+      b.coverCd = 1.5;
+      const c = findCover(p, b.target);
+      if (c) b.cover = { ...c, foe: b.target, phase: 'move', t: 0, life: rand(8, 14), side: 1 };
+    }
     const r = botAim(p, b.target, dt); aim = r.aim;
     if (b.strafeT <= 0) { b.strafeT = rand(0.6, 1.5); b.strafe = Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? -1 : 1); }
     const fw = fwdOf(p.yaw), rt = rightOf(p.yaw), f = r.d > 20 ? 0.7 : r.d < 7 ? -0.6 : 0;
@@ -1659,12 +1859,24 @@ function botThink(p, dt) {
 }
 
 function updatePlayer(p, dt, frozen) {
-  if (!p.alive) { if (!frozen) { p.respawnT -= dt; if (p.respawnT <= 0) respawn(p); } return; }
+  if (!p.alive) {
+    // falling-down animation, then sink away before respawning
+    p.deathT = (p.deathT || 0) + dt;
+    const r = p.mesh.userData, k = Math.min(1, p.deathT / 0.6), e = 1 - (1 - k) ** 3;
+    r.pivot.rotation.x = e * 1.45 * (p.fallBack || 1); r.pivot.rotation.z = e * (p.fallSide || 0); r.pivot.position.y = 0.9 - e * 0.68;
+    r.spine.rotation.x = e * -0.3 * (p.fallBack || 1);
+    if (p.deathT > 2.1) p.mesh.position.y = (p.visY || 0) - (p.deathT - 2.1) * 1.1;
+    if (p.deathT > 2.7) p.mesh.visible = false;
+    if (!frozen) { p.respawnT -= dt; if (p.respawnT <= 0) respawn(p); }
+    return;
+  }
   if (p.protect > 0) {
     p.protect -= dt;
     p.mesh.visible = p.protect <= 0 || Math.floor(p.protect * 10) % 2 === 0;
   }
   p.fireCd -= dt;
+  p.flinch = Math.max(0, (p.flinch || 0) - dt * 4);
+  p.crouch = (p.crouch || 0) + ((p.crouchT || 0) - (p.crouch || 0)) * Math.min(1, dt * 8);
   const inp = p.human ? humanInput(p, dt, frozen) : (frozen ? { mx: 0, mz: 0, fire: false, speed: 0 } : botThink(p, dt));
   p.moveCd -= dt;
   if (p.carrying && !inp.snap) inp.speed *= CARRY_BOOST;
@@ -1692,7 +1904,8 @@ function updatePlayer(p, dt, frozen) {
   const sp = Math.hypot(p.vel.x, p.vel.z);
   p.walk += sp * dt * 2.2;
   p.mesh.position.set(p.pos.x, p.visY, p.pos.z);
-  p.mesh.rotation.y = p.yaw;
+  p.meshYaw = p.meshYaw === undefined ? p.yaw : p.meshYaw + angleDiff(p.meshYaw, p.yaw) * Math.min(1, dt * 14); // smooth turning
+  p.mesh.rotation.y = p.meshYaw;
   animateCharacter(p, dt);
   const pv = p.mesh.userData.pivot, mv = moveAmount(p);
   pv.rotation.x = mv.lean; pv.rotation.z = mv.spin; pv.position.y = 0.9 - mv.drop;
