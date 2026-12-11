@@ -175,6 +175,7 @@ const GRAVITY = 5;            // paintball drop
 const RESPAWN_TIME = 3;       // seconds before you come back
 const SPAWN_SHIELD = 2;       // seconds you can't be splatted after respawning
 const EYE = 1.6;              // camera height
+const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight up)
 const AX = 40, AZ = 28;       // arena half-size (80 x 56)
 
 // =====================================================================
@@ -823,7 +824,7 @@ function updateParticles(dt) {
 // =====================================================================
 function humanInput(p, dt, frozen) {
   const k = keys, duo = humans.length === 2;
-  let f = 0, s = 0, turn = 0, fireBtn = false, sprint = false;
+  let f = 0, s = 0, turn = 0, look = 0, fireBtn = false, sprint = false;
   if (!duo) {
     f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     s = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
@@ -837,9 +838,11 @@ function humanInput(p, dt, frozen) {
   } else {
     f = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0);
     turn = (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0);
-    fireBtn = k.Enter || k.Slash || k.NumpadEnter || k.Numpad0;
+    look = (k.Quote ? 1 : 0) - (k.Slash ? 1 : 0);
+    fireBtn = k.Enter || k.NumpadEnter || k.Numpad0;
   }
   p.yaw += turn * TURN_SPEED * dt;
+  p.pitch = clamp(p.pitch + look * TURN_SPEED * 0.6 * dt, -MAX_PITCH, MAX_PITCH);
   if (frozen) return { mx: 0, mz: 0, fire: false, speed: 0 };
   const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
   let mx = fw.x * f + rt.x * s, mz = fw.z * f + rt.z * s; const l = Math.hypot(mx, mz);
@@ -1000,7 +1003,7 @@ function lockPointer() {
 //  INPUT EVENTS
 // =====================================================================
 addEventListener('keydown', e => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Enter'].includes(e.code) && state !== 'menu') e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Quote', 'Enter'].includes(e.code) && state !== 'menu') e.preventDefault();
   keys[e.code] = true;
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
     if (state === 'paused') resumeGame(); else pauseGame();
@@ -1023,7 +1026,7 @@ addEventListener('mousemove', e => {
   const h = humans[0], sens = LOOK_SPEEDS[settings.look] || LOOK_SPEEDS[2];
   const mx = clamp(e.movementX, -150, 150), my = clamp(e.movementY, -150, 150);
   h.yaw -= mx * sens;
-  h.pitch = clamp(h.pitch - my * sens, -1.1, 1.1);
+  h.pitch = clamp(h.pitch - my * sens, -MAX_PITCH, MAX_PITCH);
 });
 document.addEventListener('mouseleave', () => { mouseInside = false; });
 // When the mouse isn't locked, holding the cursor near the side of your screen keeps turning you
@@ -1057,7 +1060,7 @@ function renderControls() {
     ? `<div><span class="who">Move</span> ${k('W A S D')} &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
        <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('← →')} turn, ${k('Space')} shoot)</span></div>`
     : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W S')} move · Mouse look (or ${k('A D')}) · ${k('Q E')} sidestep · Click or ${k('F')} shoot</div>
-       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('↑ ↓')} move · ${k('← →')} turn · ${k('Enter')} shoot</div>
+       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('↑ ↓')} move · ${k('← →')} turn · ${k("'")} / ${k('/')} look up/down · ${k('Enter')} shoot</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
 renderControls();
