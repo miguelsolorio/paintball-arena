@@ -133,6 +133,8 @@
     <div class="row"><label>Game</label>
       <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button></div></div>
     <div class="rules" id="rules"></div>
+    <div class="row"><label>Map</label>
+      <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button></div></div>
     <div class="row"><label>Players</label>
       <div class="seg" data-key="mode"><button data-v="solo" class="on">Solo vs Bots</button><button data-v="duo">2 Players</button></div></div>
     <div class="row"><label>Teams</label>
@@ -539,6 +541,7 @@ const HALF_LAYOUT = [
   ['cyl', -4, -10, 1, 2.2], ['cyl', -4, 10, 1, 2.2],
   ['wall', -23, -23, 1, 5, 2.2], ['wall', -23, 23, 1, 5, 2.2],
 ];
+const _arenaMark = scene.children.length; // everything added from here is Arena-only
 for (const [type, x, z, a, b, c] of HALF_LAYOUT) {
   for (const sx of [1, -1]) {
     if (type === 'cyl') addCyl(x * sx, z, a, b);
@@ -550,9 +553,9 @@ addBox(0, 0, 3, 3, 3.2, 'crate');
 // Sniper towers at the halfway point (anyone can climb them)
 const TOWERS = [];
 const TOWER_P = 2.2, STAIR_W = 2.4, STAIR_N = 9, STAIR_D = 0.6, RAIL_H = 1.05, ROOF_GAP = 2.4;
-function addTower(tz) {
+function addTower(tz, H = TOWER_H, N = STAIR_N, D = STAIR_D) {
   const dir = tz > 0 ? 1 : -1;                  // stairs go down the outside, away from the crossfire
-  const zEdge = tz + dir * TOWER_P, run = STAIR_N * STAIR_D;
+  const zEdge = tz + dir * TOWER_P, run = N * D;
   const ob = (x, z, w, d, y0, h, extra = {}) => obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0, h, ...extra });
   const box = (w, h, d, mat, x, y, z) => { const m = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)); m.position.set(x, y, z); scene.add(m); return m; };
   const ply = (w, h) => { const t = plyTex.clone(); t.needsUpdate = true; t.repeat.set(w / 2.6, h / 2.6); return std(0xffffff, 0.85, 0, { map: t }); };
@@ -560,21 +563,21 @@ function addTower(tz) {
   // corner posts
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * (TOWER_P - 0.15), z = tz + sz * (TOWER_P - 0.15);
-    ob(x, z, 0.3, 0.3, 0, TOWER_H + ROOF_GAP);
-    box(0.3, TOWER_H + ROOF_GAP, 0.3, woodTrim, x, (TOWER_H + ROOF_GAP) / 2, z);
+    ob(x, z, 0.3, 0.3, 0, H + ROOF_GAP);
+    box(0.3, H + ROOF_GAP, 0.3, woodTrim, x, (H + ROOF_GAP) / 2, z);
   }
   // floor + beams under it
-  ob(0, tz, TOWER_P * 2, TOWER_P * 2, TOWER_H - 0.2, TOWER_H);
-  box(TOWER_P * 2 + 0.1, 0.2, TOWER_P * 2 + 0.1, ply(4.4, 4.4), 0, TOWER_H - 0.1, tz);
+  ob(0, tz, TOWER_P * 2, TOWER_P * 2, H - 0.2, H);
+  box(TOWER_P * 2 + 0.1, 0.2, TOWER_P * 2 + 0.1, ply(4.4, 4.4), 0, H - 0.1, tz);
   for (const s of [-1, 1]) {
-    box(TOWER_P * 2, 0.22, 0.16, woodTrim, 0, TOWER_H - 0.31, tz + s * (TOWER_P - 0.15));
-    box(0.16, 0.22, TOWER_P * 2, woodTrim, s * (TOWER_P - 0.15), TOWER_H - 0.31, tz);
+    box(TOWER_P * 2, 0.22, 0.16, woodTrim, 0, H - 0.31, tz + s * (TOWER_P - 0.15));
+    box(0.16, 0.22, TOWER_P * 2, woodTrim, s * (TOWER_P - 0.15), H - 0.31, tz);
   }
   // chest-high walls around the top (cover for snipers), with a gap where the stairs come up
   const rail = (x, z, w, d) => {
-    ob(x, z, w, d, TOWER_H, TOWER_H + RAIL_H);
-    box(w, RAIL_H, d, ply(Math.max(w, d), RAIL_H), x, TOWER_H + RAIL_H / 2, z);
-    box(w + 0.05, 0.08, d + 0.08, yellow, x, TOWER_H + RAIL_H + 0.04, z);
+    ob(x, z, w, d, H, H + RAIL_H);
+    box(w, RAIL_H, d, ply(Math.max(w, d), RAIL_H), x, H + RAIL_H / 2, z);
+    box(w + 0.05, 0.08, d + 0.08, yellow, x, H + RAIL_H + 0.04, z);
   };
   rail(0, tz - dir * (TOWER_P - 0.06), TOWER_P * 2, 0.12);
   for (const s of [-1, 1]) rail(s * (TOWER_P - 0.06), tz, 0.12, TOWER_P * 2);
@@ -582,15 +585,15 @@ function addTower(tz) {
   for (const s of [-1, 1]) rail(s * (gap + segW / 2), zEdge - dir * 0.06, segW, 0.12);
   // stairs
   const stepMat = ply(STAIR_W, 1);
-  for (let i = 1; i <= STAIR_N; i++) {
-    const h = i * TOWER_H / (STAIR_N + 1), zc = zEdge + dir * (STAIR_N - i + 0.5) * STAIR_D;
-    ob(0, zc, STAIR_W, STAIR_D, 0, h);
-    box(STAIR_W, h, STAIR_D, stepMat, 0, h / 2, zc);
-    box(STAIR_W + 0.04, 0.05, 0.08, yellow, 0, h - 0.02, zc + dir * (STAIR_D / 2 - 0.04)); // bright step edge
+  for (let i = 1; i <= N; i++) {
+    const h = i * H / (N + 1), zc = zEdge + dir * (N - i + 0.5) * D;
+    ob(0, zc, STAIR_W, D, 0, h);
+    box(STAIR_W, h, D, stepMat, 0, h / 2, zc);
+    box(STAIR_W + 0.04, 0.05, 0.08, yellow, 0, h - 0.02, zc + dir * (D / 2 - 0.04)); // bright step edge
   }
   // handrails (you can't fall off the side of the stairs)
   for (const s of [-1, 1]) {
-    const x = s * (STAIR_W / 2 + 0.05), zA = zEdge + dir * run, yA = TOWER_H / (STAIR_N + 1) + 0.9, yB = TOWER_H + RAIL_H;
+    const x = s * (STAIR_W / 2 + 0.05), zA = zEdge + dir * run, yA = H / (N + 1) + 0.9, yB = H + RAIL_H;
     ob(x, zEdge + dir * run / 2, 0.1, run, 0, yB, { noBall: true });
     const len = Math.hypot(run, yB - yA), r = box(0.07, 0.07, len, woodTrim, x, (yA + yB) / 2, (zA + zEdge) / 2);
     r.lookAt(x, yB, zEdge);
@@ -600,7 +603,7 @@ function addTower(tz) {
     }
   }
   // roof: a beam frame + a low metal pyramid on top
-  const ry = TOWER_H + ROOF_GAP, roofMat = std(0x4d5a45, 0.55, 0.35, { flatShading: true });
+  const ry = H + ROOF_GAP, roofMat = std(0x4d5a45, 0.55, 0.35, { flatShading: true });
   ob(0, tz, TOWER_P * 2 + 0.6, TOWER_P * 2 + 0.6, ry - 0.05, ry + 0.25);
   ob(0, tz, TOWER_P * 1.2, TOWER_P * 1.2, ry + 0.25, ry + 0.75);
   for (const s of [-1, 1]) {
@@ -610,7 +613,7 @@ function addTower(tz) {
   const roof = box(1, 1, 1, roofMat, 0, ry + 0.55, tz);
   roof.geometry = new THREE.ConeGeometry((TOWER_P + 0.45) * Math.SQRT2, 1.0, 4, 1); roof.rotation.y = Math.PI / 4;
   const lip = box((TOWER_P + 0.45) * 2, 0.08, (TOWER_P + 0.45) * 2, roofMat, 0, ry + 0.06, tz);
-  TOWERS.push({ tz, dir, zEdge, foot: { x: 0, z: zEdge + dir * (run + 0.8) }, mid: { x: 0, z: zEdge + dir * run / 2 }, entry: { x: 0, z: zEdge - dir * 0.7 } });
+  TOWERS.push({ tz, h: H, dir, zEdge, foot: { x: 0, z: zEdge + dir * (run + 0.8) }, mid: { x: 0, z: zEdge + dir * run / 2 }, entry: { x: 0, z: zEdge - dir * 0.7 } });
 }
 addTower(-18); addTower(18);
 // Outer walls (invisible, for collisions)
@@ -688,6 +691,8 @@ function tuftGeo(blades) {
   posts.castShadow = true; scene.add(posts);
 }
 
+const arenaGroup = new THREE.Group();
+scene.children.slice(_arenaMark).forEach(o => arenaGroup.add(o)); scene.add(arenaGroup);
 // Team flags
 const flags = [];
 TEAMS.forEach((t, i) => {
@@ -725,6 +730,7 @@ function ctfReset(on) {
 }
 
 // Trees & hills outside the arena
+const _arenaMark2 = scene.children.length;
 {
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 1, 7); trunkGeo.translate(0, 0.5, 0);
   const NT = 90;
@@ -751,6 +757,166 @@ function ctfReset(on) {
     hill.scale.y = rand(0.25, 0.45); hill.position.set(Math.cos(a) * r * 1.2, -2, Math.sin(a) * r); scene.add(hill);
   }
 }
+
+scene.children.slice(_arenaMark2).forEach(o => arenaGroup.add(o));
+const ARENA_MAP = { obs: obstacles.slice(), towers: TOWERS.slice(), fog: [0xd3e6f3, 80, 300] };
+
+// =====================================================================
+//  FOREST MAP: trees everywhere, logs, rocks, bushes, tall tree-top towers
+// =====================================================================
+let seed = 7; const srand = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); }; // same forest every time
+const forestGroup = new THREE.Group(); forestGroup.visible = false; scene.add(forestGroup);
+const FOREST_MAP = (() => {
+  obstacles.length = 0; TOWERS.length = 0;
+  const mark = scene.children.length;
+  const barkTex = canvasTex(128, 256, (g, w, h) => {
+    g.fillStyle = '#4a3828'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '20,14,8' : '120,100,80'},${rand(0.15, 0.4)})`; g.fillRect(rand(0, w), rand(0, h), rand(2, 6), rand(20, 80)); }
+    for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(90,120,50,${rand(0.15, 0.35)})`; g.fillRect(rand(0, w), rand(h * 0.7, h), rand(6, 18), rand(8, 30)); } // moss near the roots
+  }, 2, 1);
+  const barkMat = std(0xffffff, 0.95, 0, { map: barkTex });
+  const ringMat = std(0xffffff, 0.9, 0, { map: canvasTex(128, 128, (g, w) => {
+    g.fillStyle = '#c9a26b'; g.fillRect(0, 0, w, w);
+    for (let r = 6; r < w / 2; r += rand(4, 8)) { g.strokeStyle = `rgba(110,70,35,${rand(0.3, 0.6)})`; g.lineWidth = rand(1, 2.5); g.beginPath(); g.arc(w / 2 + rand(-2, 2), w / 2 + rand(-2, 2), r, 0, 7); g.stroke(); }
+    g.strokeStyle = '#4a3828'; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 4, 0, 7); g.stroke();
+  }) });
+  // forest floor: dirt, fallen leaves, pine needles, moss
+  const floorTex = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#4b4a2a'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) { const x = rand(0, w), y = rand(0, h), r = rand(20, 70);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); const c = Math.random() < 0.5 ? '70,95,40' : '92,70,42';
+      gr.addColorStop(0, `rgba(${c},.55)`); gr.addColorStop(1, `rgba(${c},0)`); wrapDraw(w, h, x, y, (X, Y) => { g.fillStyle = gr; g.save(); g.translate(X - x, Y - y); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }); }
+    const leafC = ['#8a5a2b', '#a36a2a', '#6e4a26', '#b5852f', '#5b3d22', '#7d7a35'];
+    for (let i = 0; i < 2600; i++) { g.fillStyle = leafC[(Math.random() * leafC.length) | 0]; g.globalAlpha = rand(0.5, 0.95);
+      g.save(); g.translate(rand(0, w), rand(0, h)); g.rotate(rand(0, 6)); g.beginPath(); g.ellipse(0, 0, rand(2, 5), rand(1, 2.5), 0, 0, 7); g.fill(); g.restore(); }
+    g.strokeStyle = '#a07a45'; g.lineWidth = 0.8;
+    for (let i = 0; i < 1400; i++) { g.globalAlpha = rand(0.3, 0.7); const x = rand(0, w), y = rand(0, h), a = rand(0, 6); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 7, y + Math.sin(a) * 7); g.stroke(); }
+    g.globalAlpha = 1;
+  }, 60, 60);
+  const fground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), std(0xffffff, 1, 0, { map: floorTex }));
+  fground.rotation.x = -Math.PI / 2; fground.receiveShadow = true; scene.add(fground);
+
+  // --- where things are allowed to go ---
+  const items = []; // {x,z,r} for spacing
+  const TZ = 13, TH = 7, TN = 17, TD = 0.45;
+  const free = (x, z, r) => {
+    if (Math.abs(x) > AX - 1 || Math.abs(z) > AZ - 1) return false;
+    if (Math.abs(x) > 30 && Math.abs(z) < 13) return false;                  // team bases / spawn
+    if (Math.abs(x) < 5 && Math.abs(z) > 7 && Math.abs(z) < 26) return false; // towers + their stairs
+    if (Math.abs(x) < r + 0.8) return false;                                 // don't touch its mirror twin
+    for (const it of items) if (Math.hypot(it.x - x, it.z - z) < it.r + r) return false;
+    return true;
+  };
+  const place = (r, tries = 60) => { for (let i = 0; i < tries; i++) { const x = srand(-AX + 1, -1), z = srand(-AZ + 1, AZ - 1); if (free(x, z, r)) { items.push({ x, z, r }, { x: -x, z, r }); return { x, z }; } } return null; };
+
+  // --- trees (instanced so lots of them stay fast) ---
+  const trunkGeo = new THREE.CylinderGeometry(0.62, 1, 1, 9); trunkGeo.translate(0, 0.5, 0);
+  const coneGeo = new THREE.ConeGeometry(1, 1, 10); coneGeo.translate(0, 0.5, 0);
+  const blobGeo = new THREE.IcosahedronGeometry(1, 1);
+  const T = { trunks: [], cones: [], blobs: [] };
+  const d = new THREE.Object3D(), col = new THREE.Color();
+  const tree = (x, z, inField) => {
+    const pine = srand(0, 1) < 0.55, s = srand(0.85, 1.25), r = (pine ? 0.32 : 0.4) * s * (inField ? 1.2 : 1);
+    const H = (pine ? srand(12, 16) : srand(10, 13)) * s;
+    T.trunks.push([x, z, r, H * (pine ? 0.75 : 0.62)]);
+    if (inField) obstacles.push({ kind: 'cyl', x, z, r: r + 0.08, h: H });
+    if (pine) {
+      const base = inField ? srand(3.6, 4.6) : srand(1.5, 3), layers = 5;
+      for (let k = 0; k < layers; k++) {
+        const t = k / layers, y = base + t * (H - base) * 0.82, w = (1 - t * 0.78) * srand(2.1, 2.7) * s;
+        T.cones.push([x, y, z, w, (H - base) * 0.34, srand(0.3, 0.38), srand(0.3, 0.5), srand(0.16, 0.24)]);
+      }
+    } else {
+      const top = H * 0.62;
+      for (let k = 0; k < 7; k++) {
+        const a = srand(0, 6.3), rr = k ? srand(1.2, 2.4) * s : 0;
+        T.blobs.push([x + Math.cos(a) * rr, top + srand(-0.6, 2.4) * s, z + Math.sin(a) * rr, srand(1.8, 2.6) * s, srand(0.2, 0.3), srand(0.35, 0.55), srand(0.2, 0.32)]);
+      }
+    }
+  };
+  // inside the field (mirrored so it's fair)
+  for (let i = 0; i < 34; i++) { const p = place(srand(2.6, 3.4)); if (p) { tree(p.x, p.z, true); tree(-p.x, p.z, true); } }
+  // a few extra trees in the back corners of each base
+  for (const sz of [-1, 1]) for (const [x, z] of [[-35, 19], [-37, 24.5], [-32.5, 25]]) { if (free(x, z * sz, 2)) { items.push({ x, z: z * sz, r: 2 }, { x: -x, z: z * sz, r: 2 }); tree(x, z * sz, true); tree(-x, z * sz, true); } }
+  // the thick forest outside the boundary line
+  for (let i = 0; i < 900 && T.trunks.length < 560; i++) {
+    const x = srand(-AX - 55, AX + 55), z = srand(-AZ - 45, AZ + 45);
+    const out = Math.max(Math.abs(x) - AX, (Math.abs(z) - AZ) * 1.4); if (out < 1.8) continue;
+    if (srand(0, 1) < out / 70) continue; // thins out far away
+    tree(x, z, false);
+  }
+  const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, T.trunks.length);
+  T.trunks.forEach(([x, z, r, h], i) => { d.position.set(x, 0, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(r, h, r); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix); });
+  const leafMat = std(0xffffff, 0.85, 0, { flatShading: true });
+  const cones = new THREE.InstancedMesh(coneGeo, leafMat, T.cones.length);
+  T.cones.forEach(([x, y, z, w, h, hu, sa, l], i) => { d.position.set(x, y, z); d.rotation.set(0, srand(0, 6), 0); d.scale.set(w, h, w); d.updateMatrix(); cones.setMatrixAt(i, d.matrix); cones.setColorAt(i, col.setHSL(hu, sa, l, 'srgb')); });
+  const blobs = new THREE.InstancedMesh(blobGeo, leafMat, T.blobs.length);
+  T.blobs.forEach(([x, y, z, r, hu, sa, l], i) => { d.position.set(x, y, z); d.rotation.set(srand(0, 3), srand(0, 3), 0); d.scale.set(r, r * 0.8, r); d.updateMatrix(); blobs.setMatrixAt(i, d.matrix); blobs.setColorAt(i, col.setHSL(hu, sa, l, 'srgb')); });
+  for (const m of [trunks, cones, blobs]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+
+  // --- log piles (low cover: crouch behind them!) ---
+  const logGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+  const addLogs = (x, z, along, len) => {
+    const w = along ? len : 1.3, dd = along ? 1.3 : len;
+    obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - dd / 2, maxZ: z + dd / 2, h: 1.05 });
+    for (const [o, y, r] of [[-0.33, 0.3, 0.3], [0.33, 0.3, 0.3], [0, 0.78, 0.27]]) {
+      const m = shadowy(new THREE.Mesh(logGeo, [barkMat, ringMat, ringMat]));
+      m.scale.set(r, len * srand(0.9, 1), r); m.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+      m.position.set(x + (along ? srand(-0.15, 0.15) : o), y, z + (along ? o : srand(-0.15, 0.15))); scene.add(m);
+    }
+  };
+  for (let i = 0; i < 7; i++) { const len = srand(2.6, 4), p = place(len / 2 + 0.6); if (p) { const al = srand(0, 1) < 0.5; addLogs(p.x, p.z, al, len); addLogs(-p.x, p.z, al, len); } }
+  addLogs(0, 0, false, 4.2); // across the middle
+  // --- rocks & boulders ---
+  const rockGeo = (() => { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, c = [];
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + 0.16 * Math.sin(x * 3.1 + z * 2.3) * Math.cos(y * 2.7 + x) + 0.07 * Math.sin(z * 7 + y * 5);
+      p.setXYZ(i, x * n, Math.max(y * n, -0.15), z * n); const moss = clamp(y * 1.6, 0, 1); const k = 0.8 + 0.2 * Math.sin(x * 9 + z * 7); c.push((0.2 - 0.1 * moss) * k, (0.2 - 0.02 * moss) * k, (0.19 - 0.12 * moss) * k); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; })();
+  const rockMat = std(0xffffff, 0.92, 0, { vertexColors: true, flatShading: true });
+  const addRock = (x, z, r, h, rot) => {
+    obstacles.push({ kind: 'cyl', x, z, r: r * 0.92, h });
+    const m = shadowy(new THREE.Mesh(rockGeo, rockMat)); m.scale.set(r, h / 0.95, r * srand(0.85, 1.1)); m.position.set(x, 0, z); m.rotation.y = rot; scene.add(m);
+  };
+  for (let i = 0; i < 6; i++) { const big = i < 3, r = big ? srand(1.4, 1.9) : srand(0.8, 1.1), h = big ? srand(2.0, 2.5) : srand(1.0, 1.25), rot = srand(0, 6), p = place(r + 0.9); if (p) { addRock(p.x, p.z, r, h, rot); addRock(-p.x, p.z, r, h, -rot); } }
+  // --- bushes (you can walk through them, but they hide you a little) ---
+  const bushes = [];
+  for (let i = 0; i < 26; i++) { const p = place(1.2, 30); if (p) for (const sx of [1, -1]) bushes.push([p.x * sx, p.z, srand(0.7, 1.1)]); }
+  for (let i = 0; i < 260; i++) { const x = srand(-AX - 30, AX + 30), z = srand(-AZ - 25, AZ + 25); if (Math.abs(x) > AX + 0.6 || Math.abs(z) > AZ + 0.6) bushes.push([x, z, srand(0.8, 1.4)]); }
+  const bush = new THREE.InstancedMesh(blobGeo, leafMat, bushes.length * 4); let bn = 0;
+  for (const [x, z, s] of bushes) for (let k = 0; k < 4; k++) {
+    d.position.set(x + srand(-0.5, 0.5) * s, srand(0.35, 0.7) * s, z + srand(-0.5, 0.5) * s); d.rotation.set(srand(0, 3), srand(0, 3), 0); d.scale.setScalar(srand(0.55, 0.8) * s); d.updateMatrix();
+    bush.setMatrixAt(bn, d.matrix); bush.setColorAt(bn++, col.setHSL(srand(0.22, 0.3), srand(0.35, 0.55), srand(0.17, 0.27), 'srgb'));
+  }
+  bush.castShadow = bush.receiveShadow = true; scene.add(bush);
+  // ferns + grass on the forest floor
+  {
+    const N = 4500, ferns = new THREE.InstancedMesh(tuftGeo(7), std(0xffffff, 0.95, 0, { vertexColors: true, side: THREE.DoubleSide }), N); let n = 0;
+    for (let i = 0; i < N * 3 && n < N; i++) {
+      const inside = n < N * 0.6, x = inside ? srand(-AX + 0.5, AX - 0.5) : srand(-80, 80), z = inside ? srand(-AZ + 0.5, AZ - 0.5) : srand(-65, 65);
+      if (!inside && Math.abs(x) < AX + 1 && Math.abs(z) < AZ + 1) continue;
+      if (insideObstacle({ x, y: 0, z })) continue;
+      d.position.set(x, 0, z); d.rotation.set(0, srand(0, 3), 0); d.scale.set(srand(1.2, 2.2), srand(0.8, 1.6), srand(1.2, 2.2)); d.updateMatrix();
+      ferns.setMatrixAt(n, d.matrix); ferns.setColorAt(n++, col.setHSL(srand(0.2, 0.28), srand(0.3, 0.5), srand(0.35, 0.6), 'srgb'));
+    }
+    ferns.count = n; ferns.receiveShadow = true; scene.add(ferns);
+  }
+  // painted boundary line all the way around (you can't go past it) + team start lines
+  const paint = (w, h, color, x, z, op = 0.92) => flat(new THREE.PlaneGeometry(w, h), std(color, 0.85, 0, { ...decalOpts, opacity: op }), x, z, 0.007);
+  const LW = 0.35;
+  paint(AX * 2 + LW, LW, 0xfff3d6, 0, -AZ); paint(AX * 2 + LW, LW, 0xfff3d6, 0, AZ);
+  paint(LW, AZ * 2 + LW, 0xfff3d6, -AX, 0); paint(LW, AZ * 2 + LW, 0xfff3d6, AX, 0);
+  TEAMS.forEach((t, i) => paint(0.25, AZ * 2, t.color, (i === 0 ? -1 : 1) * 31, 0, 0.8));
+  // invisible walls on the line
+  addBox(-AX - 0.5, 0, 1, AZ * 2 + 2, 3, 'edge'); addBox(AX + 0.5, 0, 1, AZ * 2 + 2, 3, 'edge');
+  addBox(0, -AZ - 0.5, AX * 2, 1, 3, 'edge'); addBox(0, AZ + 0.5, AX * 2, 1, 3, 'edge');
+  // sniper towers, taller so they reach up into the tree tops
+  addTower(-TZ, TH, TN, TD); addTower(TZ, TH, TN, TD);
+  scene.children.slice(mark).forEach(o => forestGroup.add(o));
+  const map = { obs: obstacles.slice(), towers: TOWERS.slice(), fog: [0xb7c7b0, 25, 160] };
+  obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
+  return map;
+})();
+const MAPS = { arena: ARENA_MAP, forest: FOREST_MAP };
 
 // =====================================================================
 //  COLLISION + LINE OF SIGHT
@@ -840,11 +1006,24 @@ function insideObstacle(p) {
 const NX = AX * 2, NZ = AZ * 2, NCELL = NX * NZ;
 const blocked = new Uint8Array(NCELL);
 const cellX = i => -AX + i + 0.5, cellZ = j => -AZ + j + 0.5;
-for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-  const p = { x: cellX(i), z: cellZ(j) }, q = { x: p.x, y: 0, z: p.z };
-  resolveCircle(q, 0.65);
-  blocked[i + j * NX] = (Math.abs(q.x - p.x) > 1e-3 || Math.abs(q.z - p.z) > 1e-3) ? 1 : 0;
+function buildGrid() {
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const p = { x: cellX(i), z: cellZ(j) }, q = { x: p.x, y: 0, z: p.z };
+    resolveCircle(q, 0.65);
+    blocked[i + j * NX] = (Math.abs(q.x - p.x) > 1e-3 || Math.abs(q.z - p.z) > 1e-3) ? 1 : 0;
+  }
+  return blocked.slice();
 }
+let currentMap = 'arena';
+// Switch which map is loaded: shows its stuff, swaps in its walls, towers and bot paths
+function setMap(name) {
+  const M = MAPS[name] || ARENA_MAP; currentMap = name;
+  arenaGroup.visible = name !== 'forest'; forestGroup.visible = name === 'forest';
+  obstacles.length = 0; obstacles.push(...M.obs); TOWERS.length = 0; TOWERS.push(...M.towers);
+  if (!M.grid) M.grid = buildGrid(); else blocked.set(M.grid);
+  scene.fog.color.setHex(M.fog[0]); scene.fog.near = M.fog[1]; scene.fog.far = M.fog[2];
+}
+setMap('arena');
 const cellOf = (x, z) => clamp(Math.floor(x + AX), 0, NX - 1) + clamp(Math.floor(z + AZ), 0, NZ - 1) * NX;
 function nearestOpen(c) {
   if (!blocked[c]) return c;
@@ -1292,7 +1471,7 @@ function burst(x, y, z, team, n = 14, power = 5, mat = null) {
 //  GAME STATE
 // =====================================================================
 let state = 'menu';            // menu | countdown | playing | paused | over
-let settings = { game: 'manhunt', mode: 'solo', size: 3, minutes: 2, look: 2 };
+let settings = { game: 'manhunt', map: 'arena', mode: 'solo', size: 3, minutes: 2, look: 2 };
 let game = 'manhunt';           // which game is being played right now
 let players = [], humans = [];
 let score = [0, 0], matchTime = 0, countdownT = 0, lastBeep = -1, pausedFrom = null;
@@ -1339,6 +1518,7 @@ function splatsReset() { for (const s of splats) scene.remove(s); splats.length 
 
 function setupMatch(cfg) {
   clearWorld();
+  setMap(settings.map);
   game = cfg.game || 'manhunt';
   ctfReset(game === 'ctf');
   hudEl.classList.toggle('ctf', game === 'ctf'); $('ctfBar').classList.toggle('hidden', game !== 'ctf');
@@ -1841,7 +2021,7 @@ function botThink(p, dt) {
   }
   if (b.mission && b.mission.phase === 'go') {
     const T = b.mission.tower, mm = b.mission;
-    if (p.pos.y > TOWER_H - 0.1 && Math.abs(p.pos.z - T.tz) < TOWER_P) { // already up top (got there while fighting)
+    if (p.pos.y > T.h - 0.1 && Math.abs(p.pos.z - T.tz) < TOWER_P) { // already up top (got there while fighting)
       mm.phase = 'snipe'; mm.t = rand(12, 20); mm.pts = []; mm.i = 0;
     } else if (Math.hypot(T.foot.x - p.pos.x, T.foot.z - p.pos.z) < 1.2 || (p.pos.y > 0.2 && Math.abs(p.pos.x) < STAIR_W / 2 + 0.2)) {
       // at the bottom of the stairs (or already on them): climb
@@ -2025,8 +2205,9 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   const btn = e.target.closest('button'); if (!btn) return;
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
   const key = seg.dataset.key, v = btn.dataset.v;
-  settings[key] = key === 'mode' || key === 'game' ? v : Number(v);
+  settings[key] = key === 'mode' || key === 'game' || key === 'map' ? v : Number(v);
   initAudio(); sfx.beep(false);
+  if (key === 'map' && state === 'menu') goMenu(); // show the new map behind the menu
   renderControls();
 }));
 function renderControls() {
