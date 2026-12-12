@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Helmet Gallery – Paintball Arena</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0d1018; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  header { position: relative; text-align: center; padding: 26px 16px 8px; }
+  h1 { margin: 0; font-family: 'Arial Black', Impact, sans-serif; font-size: clamp(26px, 4vw, 44px); }
+  h1 .b { color: #2f7bff; } h1 .r { color: #ff3b3b; }
+  header p { margin: 6px 0 14px; opacity: .75; }
+  .btns button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 10px; border: 2px solid #2a3245; background: #181e2c; color: #fff; cursor: pointer; }
+  .btns button.on { background: linear-gradient(90deg, #2f7bff, #ff3b3b); border-color: transparent; }
+  #grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; padding: 18px; max-width: 1400px; margin: 0 auto; }
+  .card { border-radius: 16px; border: 2px solid #252d40; overflow: hidden; }
+  .view { height: 300px; cursor: grab; touch-action: none; }
+  .label { background: #151a26; padding: 10px 12px 12px; }
+  .label b { display: block; font-size: 17px; }
+  .label b span { display: inline-block; min-width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 8px; margin-right: 8px; background: linear-gradient(135deg, #2f7bff, #ff3b3b); font-family: 'Arial Black', Impact, sans-serif; }
+  .label small { display: block; margin-top: 5px; opacity: .7; line-height: 1.35; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header>
+  <h1><span class="b">HELMET</span> <span class="r">OPTIONS</span></h1>
+  <p>10 realistic paintball masks and helmets. Drag one to spin it.</p>
+  <div class="btns"><button data-team="0" class="on">Blue team</button> <button data-team="1">Red team</button></div>
+</header>
+<div id="grid"></div>
+<script src="lib/three.min.js"></script>
+<script src="helmets.js"></script>
+<script>
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
+renderer.setScissorTest(true);
+const TEAMS = [{ main: 0x1550e0, dark: 0x0a2a78, light: 0x6fa3ff }, { main: 0xd0121a, dark: 0x6e0a0e, light: 0xff7a7a }];
+let team = 0;
+// outdoor reflection: sky with clouds and sun, a dark tree line, grass below (mirror lenses reflect this)
+const envTex = (() => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d');
+  const sky = x.createLinearGradient(0, 0, 0, 256); sky.addColorStop(0, '#3f7fd6'); sky.addColorStop(1, '#d4e8ff'); x.fillStyle = sky; x.fillRect(0, 0, 1024, 256);
+  for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(255,255,255,${0.5 + Math.random() * 0.4})`; x.beginPath(); x.ellipse(Math.random() * 1024, 60 + Math.random() * 150, 40 + Math.random() * 70, 10 + Math.random() * 16, 0, 0, 7); x.fill(); }
+  const sun = x.createRadialGradient(300, 80, 0, 300, 80, 70); sun.addColorStop(0, '#ffffff'); sun.addColorStop(0.3, '#fff6dc'); sun.addColorStop(1, 'rgba(255,246,220,0)'); x.fillStyle = sun; x.fillRect(200, 0, 200, 180);
+  const gr = x.createLinearGradient(0, 256, 0, 512); gr.addColorStop(0, '#4d6b34'); gr.addColorStop(1, '#1b2612'); x.fillStyle = gr; x.fillRect(0, 256, 1024, 256);
+  x.fillStyle = '#1b2d18'; x.beginPath(); x.moveTo(0, 262); for (let i = 0; i <= 1024; i += 16) x.lineTo(i, 236 - Math.random() * 22); x.lineTo(1024, 262); x.fill(); // tree line
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
+  return new THREE.PMREMGenerator(renderer).fromEquirectangular(t).texture;
+})();
+const skin = new THREE.MeshStandardMaterial({ color: 0xc68a5f, roughness: 0.6 });
+function bust(style, t) {
+  const root = new THREE.Group(), T = TEAMS[t];
+  const jersey = new THREE.MeshStandardMaterial({ color: T.main, roughness: 0.85 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.2, 8, 24), jersey); torso.scale.set(1.25, 1, 0.75); torso.position.y = -0.33; root.add(torso);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.06, 20), new THREE.MeshStandardMaterial({ color: T.dark, roughness: 0.6 })); col.position.y = -0.06; root.add(col);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.12, 16), skin); neck.position.y = -0.02; root.add(neck);
+  const head = new THREE.Group(); root.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.14, 28, 20), skin); skull.position.set(0, 0.15, 0.02); skull.scale.set(1, 1.08, 1.12); head.add(skull);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.143, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.45), new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 1 })); hair.position.set(0, 0.155, 0.025); hair.scale.set(1, 1.08, 1.12); head.add(hair);
+  for (const s of [-1, 1]) { // eyes (you can see them through clear lenses)
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.3 })); e.position.set(s * 0.045, 0.172, -0.122); head.add(e);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 10, 8), new THREE.MeshStandardMaterial({ color: 0x2a1a0c, roughness: 0.2 })); p.position.set(s * 0.045, 0.172, -0.133); head.add(p);
+  }
+  HELMETS.buildHelmet(head, style.id, T);
+  return root;
+}
+const grid = document.getElementById('grid');
+const cards = HELMETS.STYLES.map((S, i) => {
+  const el = document.createElement('div'); el.className = 'card';
+  el.innerHTML = `<div class="view"></div><div class="label"><b><span>${i + 1}</span>${S.name}</b><small>${S.desc}</small></div>`; grid.appendChild(el);
+  const scene = new THREE.Scene(); scene.environment = envTex;
+  scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3a4a26, 0.35));
+  const key = new THREE.DirectionalLight(0xfff1dd, 1.6); key.position.set(-2, 3, -3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x9ec4ff, 1.2); rim.position.set(3, 2, 3); scene.add(rim);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 20); cam.position.set(-0.5, 0.3, -1.2); cam.lookAt(0, 0.1, 0);
+  const c = { el, view: el.querySelector('.view'), scene, cam, style: S, model: null, yaw: -0.17, spin: 0.4, drag: null };
+  c.view.addEventListener('pointerdown', e => { c.drag = e.clientX; c.view.setPointerCapture(e.pointerId); });
+  c.view.addEventListener('pointermove', e => { if (c.drag === null) return; c.yaw += (e.clientX - c.drag) * 0.012; c.drag = e.clientX; });
+  c.view.addEventListener('pointerup', () => c.drag = null);
+  return c;
+});
+function rebuild() { for (const c of cards) { if (c.model) c.scene.remove(c.model); c.model = bust(c.style, team); c.scene.add(c.model); } }
+rebuild();
+document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { team = +b.dataset.team; document.querySelectorAll('[data-team]').forEach(x => x.classList.toggle('on', x === b)); rebuild(); });
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const W = innerWidth, H = innerHeight, pr = renderer.getPixelRatio();
+  if (canvas.width !== Math.floor(W * pr) || canvas.height !== Math.floor(H * pr)) renderer.setSize(W, H, false);
+  renderer.setScissorTest(false); renderer.setClearColor(0x0d1018, 1); renderer.clear(); renderer.setScissorTest(true);
+  for (const c of cards) {
+    const r = c.view.getBoundingClientRect(); if (r.bottom < 0 || r.top > H) continue;
+    if (c.drag === null) c.yaw += dt * c.spin; c.model.rotation.y = Math.sin(c.yaw) * 0.9;
+    const x = r.left, y = H - r.bottom;
+    renderer.setViewport(x, y, r.width, r.height); renderer.setScissor(x, y, r.width, r.height);
+    renderer.setClearColor(0x1a2030, 1); renderer.clear();
+    c.cam.aspect = r.width / r.height; c.cam.updateProjectionMatrix(); renderer.render(c.scene, c.cam);
+  }
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
