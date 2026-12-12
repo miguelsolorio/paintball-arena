@@ -135,6 +135,22 @@
   .result { font-family: 'Arial Black', Impact, sans-serif; font-size: clamp(44px, 8vw, 90px); text-align: center;
     transform: rotate(-2deg); margin-bottom: 6px; text-shadow: 0 6px 0 rgba(0,0,0,.45); }
   .finalScore { text-align: center; font-size: 26px; font-weight: bold; margin-bottom: 16px; }
+  /* points: badge on the menu + points card after a match */
+  .pts { flex: 1; display: flex; gap: 8px; }
+  .ptsBadge { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border-radius: 12px;
+    background: linear-gradient(135deg, #ffd84a, #ff9a1f); color: #3a2200; font-family: 'Arial Black', Impact, sans-serif; font-size: 20px;
+    box-shadow: 0 4px 0 #b86a00; }
+  .ptsBadge small { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 800; opacity: .7; }
+  .pointsBox { display: grid; gap: 10px; margin-bottom: 12px; }
+  .pointsBox.two { grid-template-columns: 1fr 1fr; }
+  .ptsCard { background: rgba(0,0,0,.3); border: 2px solid rgba(255,216,74,.35); border-radius: 14px; padding: 10px 14px; }
+  .ptsCard h3 { font-family: 'Arial Black', Impact; font-size: 16px; color: #ffd84a; margin-bottom: 4px; }
+  .ptsCard .ln { display: flex; justify-content: space-between; font-size: 15px; padding: 2px 0; }
+  .ptsCard .ln.off { opacity: .35; }
+  .ptsCard .ln b { color: #ffd84a; }
+  .ptsCard .tot { display: flex; justify-content: space-between; align-items: baseline; font-family: 'Arial Black', Impact; font-size: 22px;
+    border-top: 1px solid rgba(255,255,255,.15); margin-top: 6px; padding-top: 6px; }
+  .ptsCard .tot .n { color: #ffd84a; }
   .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px; }
   .teamCol { border-radius: 14px; padding: 10px 12px; background: rgba(0,0,0,.25); }
   .teamCol h3 { font-family: 'Arial Black', Impact; font-size: 18px; margin-bottom: 6px; }
@@ -162,6 +178,7 @@
 <div id="menu" class="screen">
   <h1 class="title"><span class="b">PAINT</span><span class="r">BALL</span><small>ARENA</small></h1>
   <div class="panel">
+    <div class="row"><label>Points</label><div class="pts" id="ptsBox"></div></div>
     <div class="row"><label>Game</label>
       <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button></div></div>
     <div class="rules" id="rules"></div>
@@ -203,6 +220,7 @@
   <div class="result" id="resultText">BLUE WINS!</div>
   <div class="finalScore" id="finalScore"></div>
   <div class="panel">
+    <div class="pointsBox" id="pointsBox"></div>
     <div class="teams" id="teamsList"></div>
     <div class="btnrow"><button class="big" id="againBtn">PLAY AGAIN</button><button class="big alt" id="menuBtn">MENU</button></div>
   </div>
@@ -2598,6 +2616,20 @@ function startMatch() {
   hudEl.classList.remove('hidden'); $('countdown').classList.remove('hidden');
   lockPointer();
 }
+// ---------- POINTS: 10 per splat, 50 for a team win, 75 for the most splats. Saved on this computer, they keep adding up ----------
+const PTS = { kill: 10, win: 50, mvp: 75 }, ptsMem = [0, 0];
+function getPoints(i) { try { return Number(localStorage.getItem('paintballPoints' + i)) || 0; } catch (e) { return ptsMem[i]; } }
+function savePoints(i, n) { ptsMem[i] = n; try { localStorage.setItem('paintballPoints' + i, n); } catch (e) {} }
+function renderPoints() {
+  const duo = settings.mode === 'duo';
+  $('ptsBox').innerHTML = (duo ? [0, 1] : [0]).map(i => `<div class="ptsBadge">${duo ? `<small>P${i + 1}</small>` : ''}⭐ ${getPoints(i).toLocaleString()}</div>`).join('');
+}
+function countUp(el, from, to, ms = 1400) {   // makes the total tick up like a slot machine
+  const t0 = performance.now();
+  const step = now => { const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(from + (to - from) * e).toLocaleString(); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 function endMatch() {
   state = 'over'; sfx.whistle();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -2608,17 +2640,31 @@ function endMatch() {
   rt.style.color = w < 0 ? '#fff' : TEAMS[w].css;
   $('finalScore').innerHTML = `<span style="color:${TEAMS[0].css}">${score[0]}</span> — <span style="color:${TEAMS[1].css}">${score[1]}</span>` + (game === 'ctf' ? ' captures' : '');
   const top = Math.max(...players.map(p => p.kills));
+  // points for each real player this match
+  const counts = [];
+  $('pointsBox').classList.toggle('two', humans.length === 2);
+  $('pointsBox').innerHTML = humans.map(h => {
+    const kp = h.kills * PTS.kill, wp = w === h.team ? PTS.win : 0, mp = h.kills === top && top > 0 ? PTS.mvp : 0, got = kp + wp + mp;
+    const before = getPoints(h.hi), after = before + got; savePoints(h.hi, after); counts.push([h.hi, before, after]);
+    return `<div class="ptsCard"><h3>${humans.length === 2 ? h.name + ' ' : ''}POINTS</h3>
+      <div class="ln"><span>💥 ${h.kills} splat${h.kills === 1 ? '' : 's'} × ${PTS.kill}</span><b>+${kp}</b></div>
+      <div class="ln ${wp ? '' : 'off'}"><span>🏆 Team win</span><b>+${PTS.win}</b></div>
+      <div class="ln ${mp ? '' : 'off'}"><span>⭐ Most splats</span><b>+${PTS.mvp}</b></div>
+      <div class="ln"><span>This match</span><b>+${got}</b></div>
+      <div class="tot"><span>TOTAL</span><span>⭐ <span class="n" id="ptsTot${h.hi}">${before.toLocaleString()}</span></span></div></div>`;
+  }).join('');
   $('teamsList').innerHTML = TEAMS.map((t, ti) => `<div class="teamCol" style="border-top:4px solid ${t.css}">
       <h3 style="color:${t.css}">${t.name} TEAM</h3>
       ${players.filter(p => p.team === ti).sort((a, b) => b.kills - a.kills).map(p =>
         `<div class="pl ${p.human ? 'me' : ''}"><span>${p.kills === top && top > 0 ? '⭐ ' : ''}${p.name}</span><span>${game === 'ctf' ? '🚩' + p.caps + ' · ' : ''}${p.kills} splat${p.kills === 1 ? '' : 's'}</span></div>`).join('')}
     </div>`).join('');
-  setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden'); } }, 1200);
+  setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden');
+    setTimeout(() => counts.forEach(([i, a, b]) => countUp($('ptsTot' + i), a, b)), 450); } }, 1200);
 }
 function goMenu() {
   state = 'menu'; applyMute();
   $('end').classList.add('hidden'); $('pause').classList.add('hidden'); $('countdown').classList.add('hidden');
-  hudEl.classList.add('hidden'); $('menu').classList.remove('hidden');
+  hudEl.classList.add('hidden'); $('menu').classList.remove('hidden'); renderPoints();
   if (document.pointerLockElement) document.exitPointerLock();
   setupMatch({ mode: 'attract', size: 4, minutes: 999 }); // bots play in the background
 }
@@ -2696,7 +2742,7 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   renderControls();
 }));
 function renderControls() {
-  refreshOutfitButtons();
+  refreshOutfitButtons(); renderPoints();
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   $('rules').innerHTML = settings.game === 'ctf'
     ? `<b>🚩 Capture the Flag:</b> run to the other team's base, grab their flag and bring it back to yours. Your own flag has to be home to score. First to <b>${CAPS_TO_WIN}</b> wins! Flag carriers run faster but can't shoot.`
