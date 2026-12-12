@@ -1,198 +1,216 @@
 // =====================================================================
-//  HELMETS: 10 realistic paintball masks / helmets
-//  Each one is built inside a "head" group. The face looks toward -z
-//  and the middle of the head is at about (0, 0.165, 0.02).
+//  HELMETS: full-face dirt-bike style helmets with reflective goggles
+//  Built inside a "head" group: the face looks toward -z,
+//  the middle of the head is at about (0, 0.165, 0.02).
 // =====================================================================
 (function () {
-  const ZS = 1.12, CY = 0.165, CZ = 0.02, TAU = Math.PI * 2, FRONT = Math.PI;
+  const TAU = Math.PI * 2, FRONT = Math.PI, DS = THREE.DoubleSide;
+  const C = new THREE.Vector3(0, 0.175, 0.016);            // middle of the helmet
+  const RX = 0.18, RY = 0.198, RZ = 0.202;                 // helmet size (wide, tall, long)
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const DS = THREE.DoubleSide;
-  const std = (color, roughness = 0.5, metalness = 0, x = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: DS, ...x });
-  const gloss = (color, roughness = 0.28, x = {}) => new THREE.MeshPhysicalMaterial({ color, roughness, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, side: DS, ...x });
-  const phys = x => new THREE.MeshPhysicalMaterial({ side: DS, ...x });
+  const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const fromFront = a => Math.abs(((a - FRONT + Math.PI * 3) % TAU) - Math.PI);   // 0 = straight ahead, π = back
+  const std = (color, roughness = 0.5, metalness = 0, x = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...x });
+  const paint = (map, x = {}) => new THREE.MeshPhysicalMaterial({ color: 0xffffff, map, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, ...x });
 
-  // ---------- lenses (the shiny ones are mirror-coated, some shimmer like oil on water) ----------
-  const LENS = {
-    chrome:  () => phys({ color: 0xeef2f8, metalness: 1, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.6 }),
-    gold:    () => phys({ color: 0xffb020, metalness: 1, roughness: 0.04, clearcoat: 1, iridescence: 0.7, iridescenceIOR: 1.7, iridescenceThicknessRange: [250, 520], envMapIntensity: 2.4 }),
-    ice:     () => phys({ color: 0x78b8ff, metalness: 1, roughness: 0.04, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [120, 420], envMapIntensity: 2.4 }),
-    slick:   () => phys({ color: 0xd080ff, metalness: 1, roughness: 0.05, clearcoat: 1, iridescence: 1, iridescenceIOR: 2.2, iridescenceThicknessRange: [300, 900], envMapIntensity: 2.6 }),
-    emerald: () => phys({ color: 0x35e8a0, metalness: 1, roughness: 0.04, clearcoat: 1, iridescence: 0.6, iridescenceIOR: 1.6, envMapIntensity: 2.4 }),
-    fire:    () => phys({ color: 0xff5a1f, metalness: 1, roughness: 0.04, clearcoat: 1, iridescence: 0.9, iridescenceIOR: 1.8, iridescenceThicknessRange: [350, 650], envMapIntensity: 2.4 }),
-    smoke:   () => phys({ color: 0x0c0f14, metalness: 0.75, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2 }),
-    clear:   () => phys({ color: 0xd6e8f4, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 1.6 }),
-    amber:   () => phys({ color: 0xe0a030, metalness: 0.5, roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.85, envMapIntensity: 2 }),
-    shield:  () => phys({ color: 0xcfe4f2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.4 }),
-  };
-
-  // ---------- shape helpers ----------
-  // A curved piece of a ball shape between two heights, centered around direction "at" (π = straight ahead)
-  function sphereBand(R, yTop, yBot, arc = TAU, at = FRONT) {
-    const t0 = Math.acos(clamp(yTop / R, -1, 1)), t1 = Math.acos(clamp(yBot / R, -1, 1));
-    return new THREE.SphereGeometry(R, Math.max(10, Math.round(72 * arc / TAU)), 12, at + Math.PI / 2 - arc / 2, arc, t0, t1 - t0);
+  // ---------- the helmet's shape ----------
+  // a = angle around the head (π = front), t = from the top (0) down to the bottom edge
+  function shellPoint(a, t, inflate, out) {
+    let x = (RX + inflate) * Math.sin(t) * Math.sin(a), y = (RY + inflate) * Math.cos(t), z = (RZ + inflate) * Math.sin(t) * Math.cos(a);
+    const f = Math.max(0, Math.cos(fromFront(a)));            // 1 straight ahead, 0 at the sides
+    const low = smooth(-0.02, -0.16, y);                       // 0 above the mouth, 1 at the chin
+    z -= 0.11 * Math.pow(f, 1.8) * low;                        // chin bar pushes forward into a pointed "beak"
+    y -= 0.03 * Math.pow(f, 1.8) * low;
+    x *= 1 - 0.3 * Math.pow(f, 3) * low;                       // and gets narrower toward its tip
+    const back = Math.max(0, Math.cos(a));                     // back of the helmet bulges a little
+    z += 0.012 * back * Math.sin(t);
+    return out.set(C.x + x, C.y + y, C.z + z);
   }
-  function maker(g) {
-    const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-    const shell = (R, yT, yB, arc, mat, at = FRONT) => { const m = add(sphereBand(R, yT, yB, arc, at), mat, 0, CY, CZ); m.scale.z = ZS; return m; };
-    const cone = (rT, rB, yT, yB, arc, mat, at = FRONT, closed = false) => {
-      const m = add(new THREE.CylinderGeometry(rT, rB, Math.max(0.001, yT - yB), Math.max(12, Math.round(64 * arc / TAU)), 1, !closed, at - arc / 2, arc), mat, 0, CY + (yT + yB) / 2, CZ);
-      m.scale.z = ZS; return m; };
-    const surf = (at, r, y) => new THREE.Vector3(r * Math.sin(at), CY + y, CZ + r * Math.cos(at) * ZS);
-    const onSurf = (geo, mat, at, r, y, tilt = 0, roll = 0) => { const p = surf(at, r, y), m = add(geo, mat, p.x, p.y, p.z); m.rotation.set(tilt, at, roll); return m; };
-    return { add, shell, cone, surf, onSurf };
-  }
+  const bottomT = a => { const f = Math.max(0, Math.cos(fromFront(a))), b = Math.max(0, Math.cos(a));
+    return Math.acos(clamp((-0.118 - 0.05 * f * f - 0.025 * b) / RY, -1, 1)); };
+  const PORT = { w: 0.98, y: 0.014, h: 0.05 };                // the eye opening
+  const inPort = (a, y) => Math.pow(fromFront(a) / PORT.w, 4) + Math.pow((y - PORT.y) / PORT.h, 4) < 1;
 
-  // Push the front of a curved piece forward into a smooth point (like a mask's nose)
-  const fromFront = th => Math.abs(((th - FRONT + Math.PI * 3) % TAU) - Math.PI);
-  const bulgeF = (th, k, p) => 1 + k * Math.pow(Math.max(0, Math.cos(fromFront(th))), p);
-  function bulge(geo, k, p = 4) {
-    const P = geo.attributes.position;
-    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), f = bulgeF(Math.atan2(x, z), k, p); P.setX(i, x * f); P.setZ(i, z * f); }
-    geo.computeVertexNormals(); return geo;
-  }
-  const hr = (Rs, y) => Math.sqrt(Math.max(0, Rs * Rs - y * y)); // how wide a ball shape is at height y
-
-  // The classic paintball mask: goggle frame + lens + visor + vented face guard + ear covers + strap
-  function goggleMask(g, o) {
-    const { add, shell, cone, surf } = maker(g);
-    const R = o.R || 0.172, lt = o.lensTop ?? 0.05, lb = o.lensBot ?? -0.038, arc = o.lensArc || 2.4, fa = arc + 0.34;
-    const ft = lt + 0.024, fb = lb - 0.02;                                           // frame top / bottom
-    shell(R + 0.002, ft, lt - 0.004, fa, o.frame);                                   // goggle frame: top
-    shell(R + 0.002, lb + 0.004, fb, fa, o.frame);                                   //               bottom
-    for (const sd of [-1, 1]) shell(R + 0.002, lt, lb, (fa - arc) / 2 + 0.02, o.frame, FRONT + sd * (arc / 2 + (fa - arc) / 4 - 0.01)); // sides
-    if (!o.seeThrough) shell(R - 0.006, ft, fb, fa, std(0x050608, 0.9));             // dark inside
-    shell(R + 0.011, lt, lb, arc, o.lens);                                           // lens, a bit in front of the frame
-    if (o.visor) { const v = o.visor, r0 = hr(R + 0.002, ft);                        // short brim over the lens
-      const va = v.arc || fa - 0.5, d = v.depth * 0.7, prof = [[r0 - 0.004, ft - 0.006], [r0 + d, ft + 0.016], [r0 + d + 0.002, ft + 0.022], [r0 + d - 0.002, ft + 0.026], [r0 - 0.004, ft + 0.012]];
-      const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), Math.round(64 * va / TAU), FRONT - va / 2, va); bulge(geo, 0.04, 3);
-      const m = add(geo, v.mat, 0, CY, CZ); m.scale.z = ZS; }
-    if (o.foam) cone(hr(R, ft) - 0.004, hr(R, ft) - 0.006, ft + 0.02, ft, fa, o.foam);
-    let guardR = null;
-    if (o.guard !== false) {
-      const gb = o.guardBot ?? -0.15, rb = o.guardR ?? 0.118, ga = o.guardArc || 2.75, gt = fb + 0.004, rt = hr(R + 0.002, gt) + 0.002;
-      const k = o.snout ? (o.snoutK ?? 0.3) : 0.1, prof = y => rb + (rt - rb) * Math.pow((y - gb) / (gt - gb), 0.45);
-      const pts = [[rb * 0.45, gb - 0.012], [rb * 0.8, gb - 0.008], [rb, gb]];
-      for (let i = 1; i <= 8; i++) { const y = gb + (gt - gb) * i / 8; pts.push([prof(y), y]); }
-      const geo = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), Math.round(64 * ga / TAU), FRONT - ga / 2, ga);
-      bulge(geo, k, 6);
-      const m = add(geo, o.shell, 0, CY, CZ); m.scale.z = ZS;
-      guardR = (th, y) => prof(y) * bulgeF(th, k, 6);
-      const put = (geo2, mat, th, y, out = 0.002, tilt = -0.3, roll = 0) => { const p = surf(th, guardR(th, y) + out, y), mm = add(geo2, mat, p.x, p.y, p.z);
-        mm.rotation.order = 'YXZ'; mm.rotation.set(tilt, th, roll); return mm; };
-      const dark = std(0x050506, 0.95);
-      if (o.accent) { const sa = 0.22, g2 = new THREE.LatheGeometry(pts.slice(2).map(([r, y]) => new THREE.Vector2(r + 0.0025, y)), 12, FRONT - sa / 2, sa); bulge(g2, k, 6);
-        const st = add(g2, o.accent, 0, CY, CZ); st.scale.z = ZS; }
-      if (o.holes) for (const [a, y] of [[0.24, -0.075], [0.46, -0.07], [0.32, -0.112], [0.6, -0.1]]) for (const sd of [-1, 1]) {
-        const h = put(new THREE.CylinderGeometry(0.011, 0.011, 0.01, 16), dark, FRONT + sd * a, y); h.rotation.set(Math.PI / 2 - 0.3, FRONT + sd * a, 0, 'YXZ'); }
-      else for (const [y, angs] of (o.vents || [[-0.062, [0.2, 0.3, 0.4]], [-0.09, [0.22, 0.32, 0.42]], [-0.118, [0.26, 0.36]]]))
-        for (const a of angs) for (const sd of [-1, 1]) put(new THREE.BoxGeometry(0.022, 0.0075, 0.004), dark, FRONT + sd * a, y, 0.0005, -0.35, sd * (o.ventTilt ?? -0.4));
-      if (o.cheek) { const ca = 0.5; for (const sd of [-1, 1]) { const g3 = new THREE.LatheGeometry(pts.slice(3, 8).map(([r, y]) => new THREE.Vector2(r + 0.002, y)), 8, FRONT + sd * 0.62 - ca / 2 * (sd > 0 ? 0 : 1), ca / 2); bulge(g3, k, 6);
-        const c3 = add(g3, o.cheek, 0, CY, CZ); c3.scale.z = ZS; } }
+  // A surface made from a grid. fn(u, s, tmp) -> {p: Vector3, keep: bool}
+  function gridSurface(NU, NV, fn) {
+    const pos = [], uv = [], keep = [], v = new THREE.Vector3();
+    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+      const r = fn(i / NU, j / NV, v); pos.push(r.p.x, r.p.y, r.p.z); keep.push(r.keep !== false); uv.push(i / NU, 1 - j / NV);
     }
-    if (o.ears !== false) for (const sd of [-1, 1]) {                                   // ear covers that hug the side of the head
-      const at = sd * Math.PI / 2 + (sd > 0 ? -0.1 : 0.1), em = o.earMat || o.shell;
-      const e = shell(R + 0.004, ft - 0.006, -0.085, o.earArc || 0.95, em, at); e.geometry.computeVertexNormals();
-      const c = add(new THREE.CylinderGeometry(0.024, 0.024, 0.008, 24), o.accent || o.frame, sd * (R + 0.008), CY - 0.022, CZ + 0.012); c.rotation.z = Math.PI / 2;
+    const idx = [], W = NU + 1;
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+      const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+      if (keep[a] && keep[b] && keep[c] && keep[d]) idx.push(a, c, b, b, c, d);
     }
-    if (o.strap !== false) cone(0.154, 0.154, ft - 0.002, ft - 0.036, TAU - fa + 0.2, o.strap, 0);
-    return { R, lt, lb, arc, guardR };
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  // helmet shell (with the eye opening cut out)
+  function shellGeo(inflate) {
+    return gridSurface(128, 64, (u, s, v) => {
+      const a = u * TAU, t = s * bottomT(a); shellPoint(a, t, inflate, v);
+      return { p: v.clone(), keep: !inPort(a, v.y - C.y) };
+    });
+  }
+  // a patch that sits on the shell around angle "center", heights y0..y1 (relative to the middle)
+  function patchGeo(halfA, y0, y1, inflate, center = FRONT, NU = 48, NV = 16) {
+    return gridSurface(NU, NV, (u, s, v) => {
+      const a = center - halfA + u * 2 * halfA, y = y1 + (y0 - y1) * s;
+      shellPoint(a, Math.acos(clamp(y / (RY + inflate), -1, 1)), inflate, v);
+      return { p: v.clone() };
+    });
   }
 
-  // ---------- the 10 styles ----------
-  const STYLES = [
-    { id: 'chrome', name: 'Chrome Pro', desc: 'Slim pro mask in team color with a mirror-chrome lens and a pointed vented nose.',
-      build(g, t) { goggleMask(g, { shell: gloss(t.main), frame: gloss(0x16181c, 0.35), lens: LENS.chrome(), accent: std(0xf2f2f2, 0.4), cheek: std(0xf2f2f2, 0.4),
-        visor: { mat: gloss(t.main), depth: 0.02 }, strap: std(t.dark, 0.8), snout: true, lensArc: 2.35, guardR: 0.11 }); } },
-    { id: 'gold', name: 'Gold Rush', desc: 'Glossy black shell, team-colored visor and a shiny gold mirror lens.',
-      build(g, t) { goggleMask(g, { shell: gloss(0x121316, 0.25), frame: gloss(0x121316, 0.25), lens: LENS.gold(), accent: gloss(t.main), cheek: gloss(t.main),
-        visor: { mat: gloss(t.main), depth: 0.035 }, strap: std(0x111111, 0.8), snout: true }); } },
-    { id: 'ice', name: 'Ice Storm', desc: 'White shell with a blue-purple mirror lens that shimmers as you turn.',
-      build(g, t) { goggleMask(g, { shell: gloss(0xf2f4f7, 0.3), frame: gloss(0x1a1c22, 0.3), lens: LENS.ice(), accent: gloss(t.main), cheek: gloss(t.main),
-        visor: { mat: gloss(0xf2f4f7, 0.3), depth: 0.026 }, strap: std(t.main, 0.8), snout: true, vents: [[-0.06, [0.3, 0.4, 0.5]], [-0.09, [0.34, 0.44]], [-0.118, [0.38]]] }); } },
-    { id: 'slick', name: 'Rainbow Slick', desc: 'Carbon-black mask with a rainbow oil-slick mirror lens and team stripes.',
-      build(g, t) {
-        const carbon = gloss(0x1b1c20, 0.35);
-        goggleMask(g, { shell: carbon, frame: gloss(t.main), lens: LENS.slick(), accent: gloss(t.main), cheek: gloss(t.light),
-          visor: { mat: carbon, depth: 0.03 }, strap: std(t.dark, 0.8), snout: true, lensArc: 2.55 }); } },
-    { id: 'rental', name: 'Classic Rental', desc: 'Big tough field mask with a clear lens (you can see their eyes) and round vent holes.',
-      build(g, t) { goggleMask(g, { shell: std(0x1a1b1f, 0.75), frame: std(0x1a1b1f, 0.75), lens: LENS.clear(), accent: std(0x2a2b30, 0.7),
-        visor: { mat: std(0x1a1b1f, 0.75), depth: 0.055 }, strap: std(0x0e0e0e, 0.9), holes: true, seeThrough: true, R: 0.178, lensTop: 0.045, lensBot: -0.045, guardR: 0.13, earR: 0.058 }); } },
-    { id: 'moto', name: 'Moto Helmet', desc: 'Full glossy helmet like a dirt-bike rider, with a peak, chin bar and smoke-mirror goggles.',
-      build(g, t) {
-        const { add, shell, cone, onSurf } = maker(g);
-        const sh = gloss(0xf4f5f7, 0.22), st = gloss(t.main, 0.22), dk = gloss(0x15171b, 0.3);
-        shell(0.2, 0.2, -0.1, TAU - 1.75, sh, 0);                 // back + sides
-        shell(0.2, 0.2, 0.062, 1.75, sh);                         // forehead
-        shell(0.2025, 0.2, 0.02, 0.5, st, 0);                     // team stripe over the top
-        cone(0.2, 0.15, -0.055, -0.165, 1.95, st);                // chin bar
-        cone(0.15, 0.15, -0.16, -0.17, 1.95, st, FRONT, true);
-        for (let i = -2; i <= 2; i++) onSurf(new THREE.BoxGeometry(0.012, 0.04, 0.012), std(0x050506, 0.9), FRONT + i * 0.16, 0.185, -0.105, -0.35);
-        cone(hr(0.2, 0.128) + 0.002, hr(0.2, 0.128) + 0.065, 0.128, 0.098, 1.5, std(t.main, 0.55));      // peak, angled down like a dirt-bike helmet
-        // goggles
-        shell(0.208, 0.05, -0.04, 1.6, LENS.smoke());
-        cone(0.214, 0.21, 0.062, 0.046, 1.8, dk); cone(0.21, 0.206, -0.038, -0.052, 1.8, dk);
-        for (const s of [-1, 1]) onSurf(new THREE.BoxGeometry(0.03, 0.12, 0.04), dk, FRONT + s * 0.92, 0.2, 0.006);
-        cone(0.208, 0.208, 0.03, -0.012, TAU - 2, std(t.main, 0.7), 0);                 // goggle strap
-      } },
-    { id: 'bubble', name: 'Bubble Visor', desc: 'Rounded helmet with one big wraparound mirror visor that covers the whole face.',
-      build(g, t) {
-        const { shell, cone, onSurf } = maker(g);
-        const sh = gloss(0x23262d, 0.3), tr = gloss(t.main, 0.25);
-        shell(0.19, 0.19, -0.13, TAU - 2.6, sh, 0);
-        shell(0.19, 0.19, 0.08, 2.6, sh);
-        shell(0.197, 0.08, -0.14, 2.6, LENS.fire());              // big visor
-        cone(0.2, 0.198, 0.09, 0.074, 2.75, tr);                   // trim around the visor
-        cone(hr(0.197, -0.135) + 0.004, hr(0.197, -0.148) + 0.004, -0.135, -0.148, 2.75, tr);
-        for (const s of [-1, 1]) { const p = onSurf(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 20), tr, FRONT + s * 1.42, 0.19, -0.02); p.rotation.order = 'YXZ'; p.rotation.set(Math.PI / 2, FRONT + s * 1.42, 0); }
-        for (let i = 0; i < 4; i++) onSurf(new THREE.BoxGeometry(0.012, 0.008, 0.05), std(0x050506, 0.9), FRONT + (i - 1.5) * 0.13, hr(0.19, 0.15) + 0.003, 0.15, -0.9);
-        shell(0.192, 0.19, 0.11, 0.35, tr, 0);
-      } },
-    { id: 'tactical', name: 'Tactical Bump Helmet', desc: 'Olive bump helmet with rails, a headset, smoke goggles and a mesh face guard.',
-      build(g, t) {
-        const { add, shell, cone, onSurf } = maker(g);
-        const ol = std(0x4b5236, 0.7), dk = std(0x23261c, 0.75);
-        goggleMask(g, { shell: std(0x2d3122, 0.8), frame: dk, lens: LENS.smoke(), visor: false, strap: std(0x2a2d20, 0.9), ears: false, guard: false, lensArc: 2.3, lensTop: 0.036, lensBot: -0.032 });
-        const mesh = cone(0.178, 0.12, -0.048, -0.15, 2.5, std(0x111111, 0.9, 0, { wireframe: true })); mesh.scale.x = 1.01;
-        cone(0.18, 0.175, -0.04, -0.052, 2.5, dk);
-        shell(0.19, 0.19, 0.06, TAU, ol, 0);                       // helmet
-        shell(0.19, 0.06, -0.035, 1.5, ol, 0);                     // back
-        cone(hr(0.19, 0.066) + 0.004, hr(0.19, 0.054) + 0.004, 0.066, 0.054, TAU, dk, 0);               // rim
-        for (const s of [-1, 1]) {
-          const rail = add(new THREE.BoxGeometry(0.02, 0.025, 0.14), std(0x2f3326, 0.5, 0.4), s * (hr(0.19, 0.085) + 0.006), CY + 0.085, CZ + 0.02);
-          const cup = add(new THREE.CylinderGeometry(0.058, 0.058, 0.05, 28), dk, s * 0.178, CY - 0.012, CZ + 0.02); cup.rotation.z = Math.PI / 2;
-          add(new THREE.CylinderGeometry(0.035, 0.035, 0.056, 20), ol, s * 0.182, CY - 0.012, CZ + 0.02).rotation.z = Math.PI / 2;
-        }
-        onSurf(new THREE.BoxGeometry(0.07, 0.04, 0.03), std(0x1a1a1a, 0.6), FRONT, hr(0.19, 0.11) + 0.01, 0.11, -0.5);  // night-vision mount
-        onSurf(new THREE.BoxGeometry(0.06, 0.04, 0.01), std(t.main, 0.7), 0, hr(0.19, 0.1) + 0.004, 0.1, 0.5);           // team patch on the back
-      } },
-    { id: 'ninja', name: 'Ninja Wrap', desc: 'Super slim mask with an emerald mirror lens and a team headwrap with tails.',
-      build(g, t) {
-        const { add, shell } = maker(g);
-        const wrapTex = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-          x.fillStyle = '#' + t.main.toString(16).padStart(6, '0'); x.fillRect(0, 0, 256, 128); x.fillStyle = '#fff';
-          for (let i = 0; i < 12; i++) for (let j = 0; j < 6; j++) { x.beginPath(); x.arc(i * 22 + (j % 2) * 11, j * 22 + 11, 3, 0, 7); x.fill(); } return c; })());
-        wrapTex.encoding = THREE.sRGBEncoding; wrapTex.wrapS = wrapTex.wrapT = THREE.RepeatWrapping; wrapTex.repeat.set(3, 1);
-        const wrap = std(0xffffff, 0.9, 0, { map: wrapTex });
-        shell(0.155, 0.155, -0.02, TAU, wrap, 0);
-        for (const s of [-1, 1]) { const tail = add(new THREE.PlaneGeometry(0.05, 0.2), wrap, s * 0.025, CY + 0.0, CZ + 0.17); tail.rotation.set(0.35, 0, s * 0.18); tail.geometry.translate(0, -0.08, 0); }
-        goggleMask(g, { shell: gloss(0x15161a, 0.35), frame: gloss(0x15161a, 0.35), lens: LENS.emerald(), accent: gloss(t.main), visor: false, strap: std(0x111111, 0.8),
-          lensArc: 2.2, lensTop: 0.034, lensBot: -0.034, guardR: 0.104, guardArc: 2.3, snout: true, earR: 0.042,
-          vents: [[-0.06, [0.2, 0.3, 0.4, 0.5]], [-0.085, [0.24, 0.34, 0.44]], [-0.11, [0.28, 0.38]]] });
-      } },
-    { id: 'retro', name: 'Retro Shield', desc: 'Old-school 90s mask: thick foam, gold lens and a clear face shield over the front.',
-      build(g, t) {
-        const { cone } = maker(g);
-        goggleMask(g, { shell: std(0x2a2b2f, 0.6), frame: std(0x18191c, 0.7), lens: LENS.amber(), foam: std(0x111111, 1), visor: { mat: std(t.main, 0.5), depth: 0.03 },
-          strap: std(t.main, 0.85), lensTop: 0.045, lensBot: -0.045, guardR: 0.125, earR: 0.06, earMat: std(t.main, 0.5), vents: [[-0.075, [0.3, 0.45]], [-0.11, [0.35]]], ventTilt: 0 });
-        cone(0.215, 0.165, 0.065, -0.16, 2.2, LENS.shield());       // face shield
-        cone(0.218, 0.215, 0.07, 0.058, 2.25, std(0x18191c, 0.7));
-      } },
+  // ---------- goggle lenses: dark mirror that reflects the scenery ----------
+  const lensMat = color => new THREE.MeshPhysicalMaterial({ color, metalness: 0.8, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.1 });
+  const LENS = { smoke: () => lensMat(0x0c0f14), gold: () => lensMat(0x3a2a0a), blue: () => lensMat(0x0a1a3a), red: () => lensMat(0x3a0c0c) };
+
+  // ---------- paint jobs (drawn on the helmet like a sticker wrap) ----------
+  // canvas x: 512 = front, 256 = right side, 768 = left side, 0/1024 = back.  canvas y: 0 = top, 512 = bottom edge
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+  function wrap(draw) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); draw(g);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
+  }
+  const num = (g, n, color, x, y, size = 120, stroke = '#000') => { g.font = `900 ${size}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = size * 0.12; g.strokeStyle = stroke; g.strokeText(n, x, y); g.fillStyle = color; g.fillText(n, x, y); };
+  const both = fn => { fn(1); fn(-1); };   // draw on one side and mirror it to the other
+  const sx = (s, x) => 512 + s * x;        // x measured outward from the front center
+  const carbon = g => { for (let y = 0; y < 512; y += 8) for (let x = 0; x < 1024; x += 8) { const k = ((x + y) / 8) % 2;
+    const gr = k ? g.createLinearGradient(x, 0, x + 8, 0) : g.createLinearGradient(0, y, 0, y + 8); gr.addColorStop(0, '#16171a'); gr.addColorStop(0.5, '#34373d'); gr.addColorStop(1, '#16171a'); g.fillStyle = gr; g.fillRect(x, y, 8, 8); } };
+
+  const DESIGNS = [
+    { id: 'factory', name: 'Factory Racer', desc: 'White helmet with bold team racing stripes, black chin bar and a race number.', lens: 'smoke',
+      paint: t => g => { g.fillStyle = '#f4f5f7'; g.fillRect(0, 0, 1024, 512);
+        g.fillStyle = hex(t.main); g.fillRect(470, 0, 84, 320); g.fillRect(0, 0, 42, 512); g.fillRect(982, 0, 42, 512);
+        g.fillStyle = '#15171b'; g.fillRect(455, 0, 10, 320); g.fillRect(559, 0, 10, 320);
+        g.beginPath(); g.moveTo(330, 512); g.lineTo(380, 360); g.lineTo(644, 360); g.lineTo(694, 512); g.fill();
+        both(s => { g.fillStyle = hex(t.main); g.beginPath(); g.moveTo(sx(s, 150), 470); g.lineTo(sx(s, 420), 300); g.lineTo(sx(s, 470), 300); g.lineTo(sx(s, 210), 480); g.fill(); });
+        num(g, '27', hex(t.main), 256, 250, 110); num(g, '27', hex(t.main), 768, 250, 110); },
+      peak: t => ({ color: t.main }), frame: t => t.main },
+    { id: 'flame', name: 'Hot Flames', desc: 'Gloss black helmet with flames licking back from the chin bar.', lens: 'gold',
+      paint: t => g => { g.fillStyle = '#111215'; g.fillRect(0, 0, 1024, 512);
+        both(s => { for (let i = 0; i < 7; i++) { const y0 = 470 - i * 30, len = 260 + i * 40 + (i % 2) * 60;
+          const gr = g.createLinearGradient(sx(s, 60), 0, sx(s, 60 + len), 0); gr.addColorStop(0, '#ffd23a'); gr.addColorStop(0.35, '#ff7a1a'); gr.addColorStop(1, hex(t.main));
+          g.fillStyle = gr; g.beginPath(); g.moveTo(sx(s, 40), y0 + 30); g.bezierCurveTo(sx(s, 140), y0 - 10, sx(s, len * 0.6), y0 + 40, sx(s, len), y0 - 40 - i * 6);
+          g.bezierCurveTo(sx(s, len * 0.7), y0 + 10, sx(s, 160), y0 + 30, sx(s, 40), y0 + 60); g.fill(); } }); },
+      peak: () => ({ color: 0x111215 }), frame: () => 0x111215 },
+    { id: 'camo', name: 'Woodland Camo', desc: 'Camo-painted helmet for the forest, with a team-colored peak and goggles.', lens: 'smoke',
+      paint: t => g => { g.fillStyle = '#5d6b3d'; g.fillRect(0, 0, 1024, 512);
+        for (const c of ['#3f4a2a', '#7a6a45', '#22261a', '#6f7f48']) for (let i = 0; i < 40; i++) { g.fillStyle = c; g.beginPath(); const x = Math.random() * 1024, y = Math.random() * 512; g.moveTo(x, y);
+          for (let k = 0; k < 7; k++) g.lineTo(x + (Math.random() - 0.5) * 120, y + (Math.random() - 0.5) * 70); g.fill(); }
+        g.fillStyle = hex(t.main); g.fillRect(0, 420, 1024, 18); },
+      peak: t => ({ color: t.main }), frame: t => t.main, rough: 0.6 },
+    { id: 'carbon', name: 'Carbon Pro', desc: 'Carbon-fiber weave with thin team pinstripes and a gold mirror lens.', lens: 'gold',
+      paint: t => g => { carbon(g);
+        g.fillStyle = hex(t.main); for (const o of [0, 14]) { g.fillRect(500 - o, 0, 5, 340); g.fillRect(519 + o, 0, 5, 340); }
+        both(s => { g.fillRect(Math.min(sx(s, 120), sx(s, 460)), 380, 340, 6); g.fillRect(Math.min(sx(s, 120), sx(s, 420)), 396, 300, 6); }); },
+      peak: () => ({ carbon: true }), frame: () => 0x16171a },
+    { id: 'checker', name: 'Checkered Flag', desc: 'Team-colored helmet with a black-and-white checkered band over the top.', lens: 'smoke',
+      paint: t => g => { g.fillStyle = hex(t.main); g.fillRect(0, 0, 1024, 512);
+        for (let y = 120; y < 240; y += 30) for (let x = 0; x < 1024; x += 30) { g.fillStyle = ((x + y) / 30) % 2 ? '#111' : '#fff'; g.fillRect(x, y, 30, 30); }
+        g.fillStyle = '#fff'; g.fillRect(0, 240, 1024, 8); g.fillRect(0, 112, 1024, 8); g.fillStyle = '#111'; g.fillRect(400, 380, 224, 132); },
+      peak: () => ({ checker: true }), frame: () => 0x111111 },
+    { id: 'number', name: 'Big Number', desc: 'Team helmet with a giant white number on each side and a white chin bar.', lens: 'blue',
+      paint: t => g => { g.fillStyle = hex(t.main); g.fillRect(0, 0, 1024, 512);
+        g.fillStyle = '#f4f5f7'; g.beginPath(); g.moveTo(340, 512); g.lineTo(390, 350); g.lineTo(634, 350); g.lineTo(684, 512); g.fill();
+        g.fillStyle = hex(t.dark); g.fillRect(0, 300, 1024, 14);
+        num(g, '7', '#fff', 300, 265, 150, hex(t.dark)); num(g, '7', '#fff', 724, 265, 150, hex(t.dark)); },
+      peak: () => ({ color: 0xf4f5f7 }), frame: () => 0xf4f5f7 },
+    { id: 'bolt', name: 'Lightning', desc: 'White helmet with jagged lightning bolts down each side.', lens: 'blue',
+      paint: t => g => { g.fillStyle = '#f2f3f5'; g.fillRect(0, 0, 1024, 512);
+        both(s => { g.fillStyle = hex(t.main); g.strokeStyle = '#111'; g.lineWidth = 6; g.beginPath();
+          [[40, 60], [260, 120], [200, 170], [420, 250], [330, 270], [480, 420], [230, 260], [310, 240], [110, 160], [170, 140]].forEach(([x, y], i) => i ? g.lineTo(sx(s, x), y) : g.moveTo(sx(s, x), y));
+          g.closePath(); g.fill(); g.stroke(); });
+        g.fillStyle = '#15171b'; g.fillRect(420, 380, 184, 132); },
+      peak: t => ({ color: t.main }), frame: () => 0x15171b },
+    { id: 'split', name: 'Split Shadow', desc: 'Team color up front, black in the back, split by a slanted white stripe.', lens: 'smoke',
+      paint: t => g => { g.fillStyle = '#121316'; g.fillRect(0, 0, 1024, 512); g.fillStyle = hex(t.main);
+        g.beginPath(); g.moveTo(330, 0); g.lineTo(694, 0); g.lineTo(820, 512); g.lineTo(204, 512); g.fill();
+        g.strokeStyle = '#f4f5f7'; g.lineWidth = 14; g.beginPath(); g.moveTo(330, 0); g.lineTo(204, 512); g.moveTo(694, 0); g.lineTo(820, 512); g.stroke(); },
+      peak: () => ({ split: true }), frame: () => 0xf4f5f7 },
+    { id: 'shark', name: 'Shark Bite', desc: 'Gray helmet with a shark mouth and teeth painted on the chin bar.', lens: 'red',
+      paint: t => g => { g.fillStyle = '#7c8590'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#c9cfd6'; g.fillRect(0, 380, 1024, 132);
+        g.fillStyle = '#3a0d12'; g.beginPath(); g.moveTo(330, 430); g.quadraticCurveTo(512, 520, 694, 430); g.quadraticCurveTo(512, 470, 330, 430); g.fill();
+        g.fillStyle = '#fff'; for (let i = 0; i < 12; i++) { const x = 350 + i * 28, y = 440 + Math.sin((i / 11) * Math.PI) * 30; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 14, y - 6); g.lineTo(x + 7, y + 14); g.fill(); }
+        both(s => { g.fillStyle = '#111'; g.beginPath(); g.ellipse(sx(s, 150), 330, 16, 10, 0, 0, 7); g.fill(); });
+        g.fillStyle = hex(t.main); g.fillRect(0, 0, 1024, 60); },
+      peak: t => ({ color: t.main }), frame: () => 0x2a2e34 },
+    { id: 'metal', name: 'Metallic Rush', desc: 'Shiny metallic team-color paint with black tribal swooshes.', lens: 'smoke',
+      paint: t => g => { g.fillStyle = hex(t.main); g.fillRect(0, 0, 1024, 512);
+        both(s => { g.fillStyle = '#0f1013'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(sx(s, 60 + i * 40), 470 - i * 50);
+          g.bezierCurveTo(sx(s, 200 + i * 60), 200 - i * 40, sx(s, 380), 260 - i * 30, sx(s, 470 - i * 20), 120 - i * 30);
+          g.bezierCurveTo(sx(s, 360), 300 - i * 30, sx(s, 230 + i * 40), 260 - i * 30, sx(s, 90 + i * 40), 490 - i * 50); g.fill(); } }); },
+      peak: () => ({ color: 0x0f1013 }), frame: () => 0x0f1013, metal: 0.55 },
   ];
 
-  function buildHelmet(head, id, team) {
-    const st = STYLES.find(s => s.id === id) || STYLES[0], g = new THREE.Group();
-    st.build(g, team);
+  function peakMaterial(spec, t) {
+    if (spec.carbon) return paint(wrap(carbon), { side: DS });
+    if (spec.checker) return paint(wrap(g => { for (let y = 0; y < 512; y += 64) for (let x = 0; x < 1024; x += 64) { g.fillStyle = ((x + y) / 64) % 2 ? '#111' : '#fff'; g.fillRect(x, y, 64, 64); } }), { side: DS });
+    if (spec.split) return paint(wrap(g => { g.fillStyle = hex(t.main); g.fillRect(0, 0, 512, 512); g.fillStyle = '#121316'; g.fillRect(512, 0, 512, 512); g.fillStyle = '#fff'; g.fillRect(500, 0, 24, 512); }), { side: DS });
+    return new THREE.MeshPhysicalMaterial({ color: spec.color, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, side: DS });
+  }
+
+  function buildHelmet(head, id, t) {
+    const D = DESIGNS.find(d => d.id === id) || DESIGNS[0], g = new THREE.Group();
+    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
+    const v = new THREE.Vector3(), v2 = new THREE.Vector3();
+    add(shellGeo(0), paint(wrap(D.paint(t)), { roughness: D.rough ?? 0.32, metalness: D.metal ?? 0.05 }));
+    add(shellGeo(-0.014), std(0x141518, 0.9, 0, { side: THREE.BackSide }));              // padded inside
+    // rubber trim around the bottom edge
+    const edge = []; for (let i = 0; i < 96; i++) { const a = i / 96 * TAU; edge.push(shellPoint(a, bottomT(a), -0.004, new THREE.Vector3())); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 160, 0.008, 8, true), std(0x111214, 0.8));
+    // chin bar vents: a dark grill on the front of the beak + small side vents
+    const grill = wrap(x => { x.fillStyle = '#1a1b1e'; x.fillRect(0, 0, 1024, 512); x.fillStyle = '#000'; for (let i = 0; i < 9; i++) x.fillRect(80 + i * 100, 90, 55, 330); });
+    add(patchGeo(0.3, -0.125, -0.065, 0.003), std(0xffffff, 0.6, 0.2, { map: grill }));
+    for (const s of [-1, 1]) add(patchGeo(0.1, -0.1, -0.075, 0.003, FRONT + s * 0.62, 12, 6), std(0x0a0a0b, 0.7));
+    for (const s of [-1, 1]) add(patchGeo(0.07, 0.15, 0.13, 0.004, FRONT + s * 0.22, 10, 6), std(0x0a0a0b, 0.6));   // forehead vents
+    // ---- peak (the long visor on top) ----
+    const pk = peakMaterial(D.peak(t), t), NU = 40, NV = 14, fwd = new THREE.Vector3(0, 0, -1);
+    const peakGeo = gridSurface(NU, NV, (u, l, out) => {
+      const s = u * 2 - 1, a = FRONT + s * 0.8;
+      shellPoint(a, Math.acos(clamp(0.088 / RY, -1, 1)), 0.002, v);
+      const dir = v2.set(Math.sin(a), 0, Math.cos(a)).lerp(fwd, 0.55).normalize();
+      const L = 0.125 * (1 - 0.5 * s * s) + 0.02 * (1 - Math.abs(s));
+      out.copy(v).addScaledVector(dir, L * l); out.y += 0.03 * l + 0.025 * l * l;   // tilts up and curls at the tip
+      return { p: out.clone() };
+    });
+    add(peakGeo, pk);
+    const P = peakGeo.attributes.position, lip = [];
+    for (let i = 0; i <= NU; i++) { const k = NV * (NU + 1) + i; lip.push(new THREE.Vector3(P.getX(k), P.getY(k), P.getZ(k))); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip), 60, 0.004, 6, false), pk);     // thick front edge
+    for (const s of [-1, 1]) { shellPoint(FRONT + s * 0.82, Math.acos(0.09 / RY), 0.004, v);    // peak screws
+      const scr = add(new THREE.CylinderGeometry(0.009, 0.009, 0.008, 14), std(0x9aa0a8, 0.3, 0.9)); scr.position.copy(v);
+      scr.lookAt(C.x + (v.x - C.x) * 2, v.y, C.z + (v.z - C.z) * 2); scr.rotateX(Math.PI / 2); }
+    // ---- goggles in the eye opening ----
+    const lens = LENS[D.lens](), frameMat = std(D.frame(t), 0.45);
+    const band = (inflate, halfA, hh, NU2 = 64, NV2 = 16, keepFn = null) => gridSurface(NU2, NV2, (u, s, out) => {
+      const a = FRONT - halfA + u * 2 * halfA, y = PORT.y + hh - s * 2 * hh;
+      shellPoint(a, Math.acos(clamp(y / (RY + inflate), -1, 1)), inflate, out);
+      return { p: out.clone(), keep: keepFn ? keepFn(a, y) : true };
+    });
+    // goggle frame: a smooth rounded-rectangle ring with real thickness (front face + inner and outer walls)
+    const se = (ph, A, H) => { const c = Math.cos(ph), s = Math.sin(ph); return [A * Math.sign(c) * Math.sqrt(Math.abs(c)), H * Math.sign(s) * Math.sqrt(Math.abs(s))]; };
+    const ring = (A0, H0, i0, A1, H1, i1) => gridSurface(160, 3, (u, s, out) => {
+      const ph = u * TAU, [x0, y0] = se(ph, A0, H0), [x1, y1] = se(ph, A1, H1);
+      const a = FRONT + x0 + (x1 - x0) * s, y = PORT.y + y0 + (y1 - y0) * s, inf = i0 + (i1 - i0) * s;
+      shellPoint(a, Math.acos(clamp(y / (RY + inf), -1, 1)), inf, out); return { p: out.clone() };
+    });
+    frameMat.side = DS;
+    add(ring(0.885, 0.04, 0.028, 1.05, 0.06, 0.026), frameMat);          // front face
+    add(ring(1.05, 0.06, 0.026, 1.06, 0.062, 0.004), frameMat);          // outer wall down to the helmet
+    add(ring(0.885, 0.04, 0.019, 0.885, 0.04, 0.028), frameMat);         // inner wall down to the lens
+    add(band(0.019, 0.93, 0.045), lens);                                                         // lens
+    add(band(0.004, 1.0, 0.054), std(0x0b0b0c, 0.95));                                           // foam behind the goggles
+    // goggle strap around the back of the helmet
+    const sc = D.frame(t) === 0xf4f5f7 ? t.main : D.frame(t);
+    const strapTex = wrap(x => { x.fillStyle = hex(sc); x.fillRect(0, 0, 1024, 512); x.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 12; i++) x.fillRect(i * 86 + 20, 200, 50, 112); });
+    add(gridSurface(96, 4, (u, s, out) => { const a = FRONT + 1.0 + u * (TAU - 2.0), y = PORT.y + 0.017 - s * 0.034;
+      shellPoint(a, Math.acos(clamp(y / (RY + 0.007), -1, 1)), 0.007, out); return { p: out.clone() }; }), std(0xffffff, 0.8, 0, { map: strapTex }));
+    for (const s of [-1, 1]) { shellPoint(FRONT + s * 1.02, Math.acos(PORT.y / RY), 0.02, v);    // strap clips
+      const clip = add(new THREE.BoxGeometry(0.022, 0.045, 0.03), frameMat); clip.position.copy(v); clip.lookAt(C.x, v.y, C.z); }
     head.add(g); return g;
   }
-  window.HELMETS = { STYLES, buildHelmet, CY, CZ, ZS };
+  window.HELMETS = { STYLES: DESIGNS, buildHelmet };
 })();
