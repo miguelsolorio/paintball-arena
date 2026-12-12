@@ -939,6 +939,7 @@ function ctfReset(on) {
 }
 
 // Trees & hills outside the arena
+const LEAFY = [];   // leaf meshes (the thermal scope sees through them)
 const _arenaMark2 = scene.children.length;
 {
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 1, 7); trunkGeo.translate(0, 0.5, 0);
@@ -959,7 +960,7 @@ const _arenaMark2 = scene.children.length;
     }
     n++;
   }
-  trunks.castShadow = leaves.castShadow = true; scene.add(trunks, leaves);
+  trunks.castShadow = leaves.castShadow = true; LEAFY.push(leaves); scene.add(trunks, leaves);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2, r = rand(170, 220);
     const hill = new THREE.Mesh(new THREE.SphereGeometry(rand(40, 70), 24, 12), std(0x4f7a3a, 1));
@@ -1089,7 +1090,7 @@ const FOREST_MAP = (() => {
   function buildFoliage() {
     const mk = (geo, mat, list, depth) => {
       if (!list.length) return;
-      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      const m = new THREE.InstancedMesh(geo, mat, list.length); LEAFY.push(m);   // thermal scope sees through these
       list.forEach(([mx, c], i) => { m.setMatrixAt(i, mx); m.setColorAt(i, c); });
       m.castShadow = true; m.receiveShadow = true; if (depth) m.customDepthMaterial = depth; scene.add(m);
     };
@@ -4062,15 +4063,29 @@ const THERMAL = {
 };
 function renderThermal(cam, viewer) {
   const fogCol = scene.fog.color.clone(), clear = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  // leaves don't block heat: hide them while drawing the cold world, so enemies behind them still glow
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const leafy = LEAFY.filter(shown);
+  for (const o of leafy) o.visible = false;
   scene.overrideMaterial = THERMAL.cold; scene.fog.color.copy(THERMAL.fog); renderer.setClearColor(THERMAL.sky, 1);
   renderer.render(scene, cam);
   scene.overrideMaterial = null; scene.fog.color.copy(fogCol); renderer.setClearColor(clear, ca);
-  const moved = [];   // draw just the players again, glowing hot
-  for (const p of players) if (p !== viewer && p.mesh.visible && p.mesh.parent === scene) { moved.push(p.mesh); THERMAL.scene.add(p.mesh); }
+  const moved = [];   // draw just the ENEMIES again, glowing hot (teammates stay cold)
+  for (const p of players) if (p !== viewer && p.team !== viewer.team && p.mesh.visible && p.mesh.parent === scene) { moved.push(p.mesh); THERMAL.scene.add(p.mesh); }
   if (boss && boss.mesh.parent === scene) { moved.push(boss.mesh); THERMAL.scene.add(boss.mesh); }
   THERMAL.scene.overrideMaterial = THERMAL.hot;
-  renderer.autoClear = false; renderer.render(THERMAL.scene, cam); renderer.autoClear = true;
+  renderer.autoClear = false; renderer.render(THERMAL.scene, cam);
   for (const m of moved) scene.add(m);
+  // the leaf cards come back as a faint see-through outline on top
+  const cards = leafy.filter(o => o.material.map), homes = cards.map(o => o.parent), mats = cards.map(o => o.material);
+  for (const o of cards) {
+    o.userData.ghost = o.userData.ghost || new THREE.MeshBasicMaterial({ map: o.material.map, alphaTest: 0.45, side: THREE.DoubleSide, color: 0x8fb0ff, transparent: true, opacity: 0.1, depthWrite: false });
+    o.material = o.userData.ghost; THERMAL.scene.add(o); o.visible = true;
+  }
+  THERMAL.scene.overrideMaterial = null; renderer.render(THERMAL.scene, cam);
+  cards.forEach((o, i) => { o.material = mats[i]; homes[i].add(o); });
+  for (const o of leafy) o.visible = true;
+  renderer.autoClear = true;
 }
 
 let last = performance.now();
