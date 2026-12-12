@@ -387,10 +387,26 @@ const TEAMS = [
   { name: 'BLUE', color: 0x2f7bff, mat: 0x0f46d8, dark: 0x0a2a78, css: '#2f7bff' },
   { name: 'RED',  color: 0xff3b3b, mat: 0xd0121a, dark: 0x6e0a0e, css: '#ff3b3b' },
 ];
+// CPU names: a shuffled bag. Every match pulls fresh random names, and nobody repeats until the whole bag has been used.
 const BOT_NAMES = [
-  ['Splash', 'Drizzle', 'Blu Jay', 'Ripple', 'Frosty'],
-  ['Blotch', 'Sizzle', 'Chili', 'Ember', 'Rusty'],
+  'GamEr676721HAha', 'URMOM!!!', 'CanTSitdoWn', 'BEEHumble6759', 'GYAT!!!', ':DiEAtpiZZa',
+  'xXNoScOpEXx', 'SkiLLiSSue!!', 'MoMSaidBedTiMe', 'NotAbot123', 'LaGGyBoi404', 'BRB_SnAcKiNg',
+  'ImOnURteam!!', 'Pr0GaMeR_ish', 'TOILETpaperKING', 'SweatyPalms88', 'ChickenNugg3t', 'CrYiNgInTheClub',
+  'NoobMaster69420', 'iAteTheCrayon', 'LowBatt3ry1%', 'WhoTookMyLunch', 'AFK_4EVA', 'Bruhhhhh!!!',
+  'Sk1bidiDoBiDo', 'OhioFinalBoss', 'RizZlerSupreme', 'MyDogPlaysThis', 'Spaghett1Arms', 'UnderMyBed7',
+  'TRYHARD_TIM', 'NachoAverageGuy', 'WiFiWarrior', 'SneakySquid22', 'BigBackBaRRy', 'Ctrl_Alt_DefEAT',
+  'PotatoAim99', 'Grandma_Gamer', 'IllRespawn:)', 'L_Plus_Ratio', 'CereaLKiller0', 'FortniteRefugee',
+  'GoofyGooberXD', 'Sus_Amogus', 'PaintMeBlue!!', 'HoldMyJuice', 'OOPSiedaisy', 'Its_ME_Mario?',
+  'BEANSonTOAST', 'NoScopeNana',
 ];
+let botBag = [];
+function nextBotName(used) {
+  for (let tries = 0; tries < 200; tries++) {
+    if (!botBag.length) botBag = BOT_NAMES.slice().sort(() => Math.random() - 0.5).sort(() => Math.random() - 0.5);
+    const n = botBag.pop(); if (!used.has(n)) { used.add(n); return n; }
+  }
+  return 'Bot' + ((Math.random() * 999) | 0);
+}
 const PLAYER_SPEED = 7;       // how fast humans run
 const SPRINT_SPEED = 10;      // solo mode Shift sprint
 const BOT_SPEED = 6.8;        // how fast bots sprint when heading somewhere
@@ -2901,6 +2917,7 @@ function setupMatch(cfg) {
   score = [0, 0]; matchTime = game === 'boss' ? 1e9 : cfg.minutes * 60;
   hudEl.classList.toggle('boss', game === 'boss'); $('bossBar').classList.toggle('hidden', game !== 'boss');
   const looks = MAP_OUTFITS[settings.map] || MAP_OUTFITS.arena, lids = MAP_HELMETS[settings.map] || MAP_HELMETS.arena;
+  const usedNames = new Set();
   for (let team = 0; team < 2; team++) {
     let botIdx = 0, lookIdx = (Math.random() * looks.length) | 0, lidIdx = (Math.random() * lids.length) | 0; // CPUs take turns wearing this map's outfits + helmets
     for (let i = 0; i < n; i++) {
@@ -2908,7 +2925,7 @@ function setupMatch(cfg) {
       if (game === 'boss' && team === 1) continue;   // no red team: just MEGA BOT
       if (cfg.mode === 'solo' && team === 0 && i === 0) { hi = 0; name = 'You'; }
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
-      else name = BOT_NAMES[team][botIdx++];
+      else { name = nextBotName(usedNames); botIdx++; }
       const outfit = hi === 0 ? settings.outfit : hi === 1 ? settings.outfit2 : looks[lookIdx++ % looks.length];
       const helmet = hi >= 0 ? PLAYER_HELMET : lids[lidIdx++ % lids.length];
       const p = makePlayer(team, name, hi, outfit, helmet);
