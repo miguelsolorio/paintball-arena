@@ -2238,7 +2238,7 @@ function makePlayer(team, name, humanIndex, outfit, helmet) {
     slot = slots.findIndex(Boolean);
   }
   const p = {
-    gun: slots && slots[slot].gun || gun, heldNade: slots && slots[slot].nade || null, slots, slot, nadeCd: {}, slowT: 0, burstLeft: 0, burstT: 0,
+    admin: humanIndex >= 0 && !!armory(humanIndex).admin, gun: slots && slots[slot].gun || gun, heldNade: slots && slots[slot].nade || null, slots, slot, nadeCd: {}, slowT: 0, burstLeft: 0, burstT: 0,
     team, name, human: humanIndex >= 0, hi: humanIndex,
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0,
     alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, caps: 0, carrying: null, fireCd: 0, walk: 0, killedBy: null,
@@ -2527,25 +2527,25 @@ function respawn(p) {
 //  GRENADES. r = blast size (meters), cd = cooldown (seconds), fuse = seconds until boom (0 = boom on impact)
 // =====================================================================
 const GRENADES = [
-  { id: 'g_splat', name: 'Splat Grenade', price: 500, desc: 'The classic. Bounces a little, then BOOM.', r: 3, cd: 12, fuse: 1.6, bounce: .45, shape: 'ball', color: 0x3a4a2a },
-  { id: 'g_balloon', name: 'Water Balloon', price: 1100, desc: 'Pops the second it hits anything.', r: 2.4, cd: 8, fuse: 0, shape: 'balloon', color: 0x46b8ff },
-  { id: 'g_mini', name: 'Mini Pop', price: 1700, desc: 'Tiny blast, super short cooldown.', r: 1.8, cd: 4.5, fuse: 0, shape: 'mini', color: 0xffd23a },
-  { id: 'g_bouncy', name: 'Bouncy Bomb', price: 2300, desc: 'Bounces all over the place before it blows.', r: 3, cd: 11, fuse: 3, bounce: .82, shape: 'ball', color: 0xff5fb3 },
-  { id: 'g_sticky', name: 'Sticky Splat', price: 2900, desc: 'Sticks to whatever it hits. Walls, floors, anything.', r: 3, cd: 12, fuse: 1.5, sticky: true, shape: 'ball', color: 0x7bd14a },
-  { id: 'g_long', name: 'Long Bomb', price: 3500, desc: 'Throws twice as far and pops on impact.', r: 2.8, cd: 12, fuse: 0, speed: 30, shape: 'can', color: 0x2f7bff },
-  { id: 'g_roller', name: 'Paint Roller', price: 4100, desc: 'Rolls along the ground, then goes off.', r: 3.2, cd: 12, fuse: 2.6, roll: true, bounce: .2, shape: 'can', color: 0xff8a1f },
-  { id: 'g_mine', name: 'Paint Mine', price: 4700, desc: 'Sits on the ground and waits. Boom when an enemy walks close.', r: 3, cd: 18, mine: true, shape: 'disc', color: 0x2a2a2a },
-  { id: 'g_cluster', name: 'Cluster Pop', price: 5300, desc: 'Explodes into 5 mini bombs.', r: 2.2, cd: 16, fuse: 1.4, bounce: .4, cluster: 5, shape: 'spiky', color: 0xd8333a },
-  { id: 'g_double', name: 'Double Trouble', price: 5900, desc: 'Goes off twice in the same spot.', r: 2.8, cd: 15, fuse: 1.5, bounce: .4, double: true, shape: 'ball', color: 0x9b4dff },
-  { id: 'g_frost', name: 'Frost Bomb', price: 6500, desc: 'Splats close enemies and slows everyone else nearby.', r: 3.4, cd: 16, fuse: 1.4, bounce: .4, frost: true, shape: 'spiky', color: 0xbfe9ff },
-  { id: 'g_party', name: 'Confetti Party', price: 7100, desc: 'Big pop of paint and confetti on impact.', r: 3.6, cd: 14, fuse: 0, party: true, shape: 'balloon', color: 0xffe14d },
-  { id: 'g_triple', name: 'Triple Toss', price: 7700, desc: 'Throws 3 grenades at once in a spread.', r: 2.6, cd: 18, fuse: 1.5, bounce: .4, triple: true, shape: 'ball', color: 0x1f9e4a },
-  { id: 'g_firework', name: 'Firework', price: 8400, desc: 'Bursts high in the air and rains 8 bombs down.', r: 2, cd: 18, airburst: 8, shape: 'can', color: 0xff3b3b },
-  { id: 'g_mega', name: 'Mega Splat', price: 9100, desc: 'A HUGE blast. Covers half a room in paint.', r: 5.5, cd: 22, fuse: 2, bounce: .3, shape: 'mega', color: 0x111111 },
-  { id: 'g_thunder', name: 'Thunder Chain', price: 9900, desc: 'Pops on impact, then zaps up to 3 more enemies nearby.', r: 2.8, cd: 20, fuse: 0, chain: 3, shape: 'spiky', color: 0xffd84a },
-  { id: 'g_shock', name: 'Shockwave', price: 10800, desc: 'Three rings of paint blast outward.', r: 6.5, cd: 22, fuse: 1.5, bounce: .3, shock: true, shape: 'orb', color: 0x00e5ff },
-  { id: 'g_vortex', name: 'Black Hole', price: 11800, desc: 'Sticks, pulls enemies in, THEN explodes.', r: 3.8, cd: 24, fuse: 1.6, sticky: true, vortex: true, shape: 'orb', color: 0x3a1466 },
-  { id: 'g_storm', name: 'Paint Storm', price: 13200, desc: 'Starts a storm: 10 blasts rain down all around.', r: 2, cd: 26, fuse: 0, storm: 10, shape: 'mega', color: 0x5a6b8a },
+  { id: 'g_splat', name: 'Splat Grenade', price: 500, desc: 'The classic. Bounces a little, then BOOM.', r: 3, cd: 4, fuse: 1.6, bounce: .45, shape: 'ball', color: 0x3a4a2a },
+  { id: 'g_balloon', name: 'Water Balloon', price: 1100, desc: 'Pops the second it hits anything.', r: 2.4, cd: 5, fuse: 0, shape: 'balloon', color: 0x46b8ff },
+  { id: 'g_mini', name: 'Mini Pop', price: 1700, desc: 'Tiny blast that pops on impact.', r: 1.8, cd: 6, fuse: 0, shape: 'mini', color: 0xffd23a },
+  { id: 'g_bouncy', name: 'Bouncy Bomb', price: 2300, desc: 'Bounces all over the place before it blows.', r: 3, cd: 7, fuse: 3, bounce: .82, shape: 'ball', color: 0xff5fb3 },
+  { id: 'g_sticky', name: 'Sticky Splat', price: 2900, desc: 'Sticks to whatever it hits. Walls, floors, anything.', r: 3, cd: 8, fuse: 1.5, sticky: true, shape: 'ball', color: 0x7bd14a },
+  { id: 'g_long', name: 'Long Bomb', price: 3500, desc: 'Throws twice as far and pops on impact.', r: 2.8, cd: 9, fuse: 0, speed: 30, shape: 'can', color: 0x2f7bff },
+  { id: 'g_roller', name: 'Paint Roller', price: 4100, desc: 'Rolls along the ground, then goes off.', r: 3.2, cd: 10, fuse: 2.6, roll: true, bounce: .2, shape: 'can', color: 0xff8a1f },
+  { id: 'g_mine', name: 'Paint Mine', price: 4700, desc: 'Sits on the ground and waits. Boom when an enemy walks close.', r: 3, cd: 11, mine: true, shape: 'disc', color: 0x2a2a2a },
+  { id: 'g_cluster', name: 'Cluster Pop', price: 5300, desc: 'Explodes into 5 mini bombs.', r: 2.2, cd: 12, fuse: 1.4, bounce: .4, cluster: 5, shape: 'spiky', color: 0xd8333a },
+  { id: 'g_double', name: 'Double Trouble', price: 5900, desc: 'Goes off twice in the same spot.', r: 2.8, cd: 13, fuse: 1.5, bounce: .4, double: true, shape: 'ball', color: 0x9b4dff },
+  { id: 'g_frost', name: 'Frost Bomb', price: 6500, desc: 'Splats close enemies and slows everyone else nearby.', r: 3.4, cd: 14, fuse: 1.4, bounce: .4, frost: true, shape: 'spiky', color: 0xbfe9ff },
+  { id: 'g_party', name: 'Confetti Party', price: 7100, desc: 'Big pop of paint and confetti on impact.', r: 3.6, cd: 15, fuse: 0, party: true, shape: 'balloon', color: 0xffe14d },
+  { id: 'g_triple', name: 'Triple Toss', price: 7700, desc: 'Throws 3 grenades at once in a spread.', r: 2.6, cd: 16, fuse: 1.5, bounce: .4, triple: true, shape: 'ball', color: 0x1f9e4a },
+  { id: 'g_firework', name: 'Firework', price: 8400, desc: 'Bursts high in the air and rains 8 bombs down.', r: 2, cd: 17, airburst: 8, shape: 'can', color: 0xff3b3b },
+  { id: 'g_mega', name: 'Mega Splat', price: 9100, desc: 'A HUGE blast. Covers half a room in paint.', r: 5.5, cd: 18, fuse: 2, bounce: .3, shape: 'mega', color: 0x111111 },
+  { id: 'g_thunder', name: 'Thunder Chain', price: 9900, desc: 'Pops on impact, then zaps up to 3 more enemies nearby.', r: 2.8, cd: 19.5, fuse: 0, chain: 3, shape: 'spiky', color: 0xffd84a },
+  { id: 'g_shock', name: 'Shockwave', price: 10800, desc: 'Three rings of paint blast outward.', r: 6.5, cd: 21, fuse: 1.5, bounce: .3, shock: true, shape: 'orb', color: 0x00e5ff },
+  { id: 'g_vortex', name: 'Black Hole', price: 11800, desc: 'Sticks, pulls enemies in, THEN explodes.', r: 3.8, cd: 22.5, fuse: 1.6, sticky: true, vortex: true, shape: 'orb', color: 0x3a1466 },
+  { id: 'g_storm', name: 'Paint Storm', price: 13200, desc: 'Starts a storm: 10 blasts rain down all around.', r: 2, cd: 24, fuse: 0, storm: 10, shape: 'mega', color: 0x5a6b8a },
   { id: 'g_hunter', name: 'Hunter Seeker', price: 15000, desc: 'Flies by itself to the closest enemy and blows up on them.', r: 3, cd: 25, homing: true, shape: 'hunter', color: 0xff5a1f },
 ];
 const NADE = Object.fromEntries(GRENADES.map(n => [n.id, n]));
@@ -2599,10 +2599,12 @@ const nades = [], blasts = [], nadeEvents = [];
 const blastGeo = new THREE.SphereGeometry(1, 24, 16);
 const confettiMats = [0xff3b3b, 0xffd23a, 0x4dff88, 0x2f7bff, 0xff5fb3, 0x9b4dff].map(c => new THREE.MeshBasicMaterial({ color: c }));
 const iceMat = new THREE.MeshBasicMaterial({ color: 0xd9f4ff });
+const ADMIN_CD = 3;   // admin code: every grenade recharges in 3 seconds
+const nadeCooldown = (p, n) => p.admin ? ADMIN_CD : n.cd;
 function nadeReady(p, id) { return !(p.nadeCd && p.nadeCd[id] > 0); }
 function throwNade(p) {
   const n = p.heldNade; if (!n || !nadeReady(p, n.id) || !p.alive) return;
-  p.nadeCd[n.id] = n.cd;
+  p.nadeCd[n.id] = nadeCooldown(p, n);
   const yaws = n.triple ? [-0.22, 0, 0.22] : [0];
   for (const off of yaws) launchNade(p, n, p.yaw + off, n.roll ? Math.min(p.pitch, 0) - 0.05 : p.pitch + 0.22, n.roll ? 12 : n.speed || (n.airburst ? 22 : n.homing ? 12 : 16));
   if (vmGroups[p.hi]) vmGroups[p.hi].userData.recoil = 0.12;
@@ -3477,8 +3479,8 @@ function renderShop() {
       : at >= 0 ? `<div class="act equip">IN SLOT ${at + 1} · MOVE TO ${shopSlot + 1}</div>` : `<div class="act equip">PUT IN SLOT ${shopSlot + 1}</div>`;
     let stats, sp;
     if (nade) {
-      stats = statBar('Blast', g.r / 6.5) + statBar('Recharge', 1.1 - g.cd / 26) + statBar('Throw', (g.speed || (g.homing ? 30 : 16)) / 30);
-      sp = `💣 ${g.r} m blast · ⏱ ${g.cd} s cooldown`;
+      stats = statBar('Blast', g.r / 6.5) + statBar('Recharge', 1.1 - (a.admin ? ADMIN_CD : g.cd) / 26) + statBar('Throw', (g.speed || (g.homing ? 30 : 16)) / 30);
+      sp = `💣 ${g.r} m blast · ⏱ ${a.admin ? `${ADMIN_CD} s cooldown (admin)` : `${g.cd} s cooldown`}`;
     } else {
       const rof = 1 / g.rate * (g.pellets || 1) * (g.burst ? g.burst / (1 + g.gap * g.burst / g.rate) : 1);
       stats = statBar('Fire rate', rof / 18) + statBar('Range', (g.speed / 110) * (g.life ? Math.min(1, g.life / 2) : 1) * (1.15 - 0.3 * (g.drop ?? 1))) + statBar('Accuracy', 1 - g.spread / 0.04);
@@ -3526,8 +3528,8 @@ function closeAdmin() { $('adminBox').classList.add('hidden'); }
 function tryAdmin() {
   const msg = $('adminMsg'), card = $('adminBox').querySelector('.adminCard');
   if ($('adminInput').value.trim() === ADMIN_CODE) {
-    [0, 1].forEach(i => { const a = armory(i); a.owned = [...GUNS, ...GRENADES].map(g => g.id); a.slot4 = true; saveArmory(i, a); });
-    msg.className = 'adminMsg good'; msg.textContent = '✔ Code accepted! All guns, grenades + slot 4 unlocked!'; sfx.ding(); setTimeout(() => sfx.ding(), 180);
+    [0, 1].forEach(i => { const a = armory(i); a.owned = [...GUNS, ...GRENADES].map(g => g.id); a.slot4 = true; a.admin = true; saveArmory(i, a); });
+    msg.className = 'adminMsg good'; msg.textContent = '✔ Code accepted! Everything unlocked + 3-second grenade cooldowns!'; sfx.ding(); setTimeout(() => sfx.ding(), 180);
     setTimeout(() => { closeAdmin(); refreshGunButtons(); }, 1300);
   } else {
     msg.className = 'adminMsg bad'; msg.textContent = '✖ Wrong code'; sfx.beep(false);
@@ -3591,7 +3593,7 @@ function update(dt) {
     for (const k in h.nadeCd) if (state === 'playing') h.nadeCd[k] -= dt;   // grenade cooldowns tick down (even while you're out)
     if (v.slotEls) h.slots.forEach((it, k) => {
       const el = v.slotEls[k]; el.classList.toggle('on', k === h.slot);
-      if (it && it.nade) { const c = Math.max(0, h.nadeCd[it.id] || 0); el.style.setProperty('--cd', (c / it.nade.cd).toFixed(3));
+      if (it && it.nade) { const c = Math.max(0, h.nadeCd[it.id] || 0); el.style.setProperty('--cd', (c / nadeCooldown(h, it.nade)).toFixed(3));
         const txt = c > 0 ? String(Math.ceil(c)) : ''; if (el._t !== txt) { el._t = txt; el.querySelector('.cdt').textContent = txt; if (!txt && el._was) sfx.beep(true); el._was = !!txt; } }
     });
     if (v.hitT > 0) { v.hitT -= dt; if (v.hitT <= 0) v.hit.classList.remove('show'); }
