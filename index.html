@@ -77,6 +77,22 @@
   .snackToast { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-weight: 900; font-size: clamp(16px, 2.6vw, 26px); color: #fff; text-shadow: 0 2px 6px #000; white-space: nowrap; opacity: 0; pointer-events: none; }
   .snackToast.show { animation: snackPop 1.6s ease-out forwards; }
   @keyframes snackPop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 25% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+  /* online play */
+  .netBtns { display: flex; gap: 8px; flex: 1; }
+  .netBtns button { flex: 1; padding: 10px; font-weight: 800; }
+  .netStatus { margin: 4px 0 10px; padding: 10px 14px; border-radius: 12px; background: rgba(77,255,136,.12); border: 2px solid rgba(77,255,136,.45); font-size: 15px; cursor: pointer; text-align: center; }
+  .netStatus span { opacity: .7; font-size: 13px; }
+  .netStatus.hidden { display: none; }
+  #netBox { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5,8,16,.7); backdrop-filter: blur(4px); }
+  #netBox.hidden { display: none; }
+  .netCard { width: min(400px, 92vw); }
+  .netLabel { font-size: 13px; font-weight: bold; opacity: .75; margin: 6px 0; }
+  .netCode { font-family: 'Arial Black', Impact; font-size: 46px; letter-spacing: 10px; color: #ffd84a; margin: 2px 0 10px; user-select: all; }
+  .netTeams { display: flex; gap: 8px; margin-bottom: 4px; }
+  .netTeams button { flex: 1; padding: 9px; font-weight: 800; }
+  .netTeams button.on { background: linear-gradient(135deg, #2f7bff, #ff3b3b); }
+  #netInput { width: 100%; padding: 12px; font-size: 34px; letter-spacing: 10px; text-align: center; text-transform: uppercase; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; outline: none; font-family: inherit; }
+  #netInput:focus { border-color: #2f7bff; }
   /* admin code */
   .adminBtn { display: block; margin: 10px auto 0; padding: 7px 16px; font-size: 14px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
   .adminBtn:hover { background: rgba(255,255,255,.2); color: #fff; }
@@ -299,7 +315,7 @@
   <h1 class="title"><span class="b">PAINT</span><span class="r">BALL</span><small>ARENA</small></h1>
   <div class="panel">
     <div class="row"><label>Points</label><div class="pts" id="ptsBox"></div></div>
-    <div class="row"><label>Game</label>
+    <div class="row" id="rowGame"><label>Game</label>
       <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button><button data-v="boss">🤖 Boss Fight</button></div></div>
     <div class="rules" id="rules"></div>
     <div class="row" id="rowMap"><label>Map</label>
@@ -318,6 +334,9 @@
       <div class="seg" data-key="minutes"><button data-v="1">1 min</button><button data-v="2" class="on">2 min</button><button data-v="3">3 min</button></div></div>
     <div class="row"><label>Look speed</label>
       <div class="seg" data-key="look"><button data-v="1">Slow</button><button data-v="2" class="on">Normal</button><button data-v="3">Fast</button></div></div>
+    <div class="row" id="rowOnline"><label>Online</label>
+      <div class="netBtns"><button id="hostBtn">🌐 Host a game</button><button id="joinBtn">🔗 Join a friend</button></div></div>
+    <div class="netStatus hidden" id="netStatus"></div>
     <div class="controls" id="controls"></div>
     <button class="big" id="startBtn">START!</button>
     <button class="adminBtn" id="adminBtn">🔑 Admin Code</button>
@@ -352,6 +371,24 @@
     <input id="adminInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">
     <div class="adminMsg" id="adminMsg">Enter the 6-digit code</div>
     <div class="adminRow"><button id="adminCancel">Cancel</button><button id="adminOk" class="ok">Enter</button></div>
+  </div>
+</div>
+
+<div id="netBox" class="hidden">
+  <div class="adminCard netCard">
+    <h2 id="netTitle">🌐 Host a game</h2>
+    <div id="netHost">
+      <div class="netLabel">Your code (tell it to your friend):</div>
+      <div class="netCode" id="netCode">·····</div>
+      <div class="netLabel">Teams</div>
+      <div class="netTeams" id="netTeams"><button data-same="0" class="on">⚔️ Versus</button><button data-same="1">🤝 Same team</button></div>
+    </div>
+    <div id="netJoin">
+      <div class="netLabel">Type your friend's code:</div>
+      <input id="netInput" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="adminMsg" id="netMsg"></div>
+    <div class="adminRow"><button id="netCancel">Cancel</button><button id="netOk" class="ok">Join</button></div>
   </div>
 </div>
 
@@ -2851,6 +2888,8 @@ function burst(x, y, z, team, n = 14, power = 5, mat = null) {
 //  GAME STATE
 // =====================================================================
 let state = 'menu';            // menu | countdown | playing | paused | over
+// online play (see the ONLINE section): role = null | 'host' | 'guest'
+const net = { role: null, peer: null, conn: null, code: '', same: false, friend: null, q: [], sendT: 0, applying: false, inMatch: false, paused: false, remote: null, life: 0, seq: 0, libP: null, joinTimer: 0 };
 let settings = { game: 'manhunt', map: 'arena', mode: 'solo', size: 3, minutes: 2, look: 2, outfit: 'captain', outfit2: 'runner' };
 let game = 'manhunt';           // which game is being played right now
 let players = [], humans = [];
@@ -2859,8 +2898,8 @@ let clock = 0, menuAngle = 0;
 const keys = {};
 let mouseDown = false, pointerLocked = false;
 
-function makePlayer(team, name, humanIndex, outfit, helmet) {
-  const gun = humanIndex >= 0 ? equippedGun(humanIndex) : GUNS[0]; // CPUs use the starter marker
+function makePlayer(team, name, humanIndex, outfit, helmet, gunId = null) {
+  const gun = humanIndex >= 0 ? equippedGun(humanIndex) : gunId && GUN[gunId] || GUNS[0]; // CPUs use the starter marker
   let slots = null, slot = 0;
   if (humanIndex >= 0) {
     slots = loadout(humanIndex).map(id => id ? { id, gun: GUN[id], nade: NADE[id] } : null);
@@ -2917,18 +2956,22 @@ function setupMatch(cfg) {
   score = [0, 0]; matchTime = game === 'boss' ? 1e9 : cfg.minutes * 60;
   hudEl.classList.toggle('boss', game === 'boss'); $('bossBar').classList.toggle('hidden', game !== 'boss');
   const looks = MAP_OUTFITS[settings.map] || MAP_OUTFITS.arena, lids = MAP_HELMETS[settings.map] || MAP_HELMETS.arena;
-  const usedNames = new Set();
-  for (let team = 0; team < 2; team++) {
+  const usedNames = new Set(), gTeam = net.same ? 0 : 1;
+  if (cfg.roster) netRoster(cfg);   // online friend: copy the host's exact match
+  else for (let team = 0; team < 2; team++) {
     let botIdx = 0, lookIdx = (Math.random() * looks.length) | 0, lidIdx = (Math.random() * lids.length) | 0; // CPUs take turns wearing this map's outfits + helmets
     for (let i = 0; i < n; i++) {
       let hi = -1, name;
       if (game === 'boss' && team === 1) continue;   // no red team: just MEGA BOT
-      if (cfg.mode === 'solo' && team === 0 && i === 0) { hi = 0; name = 'You'; }
+      let remote = false;
+      if ((cfg.mode === 'solo' || cfg.mode === 'online') && team === 0 && i === 0) { hi = 0; name = 'You'; }
+      else if (cfg.mode === 'online' && team === gTeam && i === (gTeam === 0 ? 1 : 0)) { remote = true; name = 'P2'; }   // your friend on the other PC
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
       else { name = nextBotName(usedNames); botIdx++; }
-      const outfit = hi === 0 ? settings.outfit : hi === 1 ? settings.outfit2 : looks[lookIdx++ % looks.length];
-      const helmet = hi >= 0 ? PLAYER_HELMET : lids[lidIdx++ % lids.length];
-      const p = makePlayer(team, name, hi, outfit, helmet);
+      const outfit = hi === 0 ? settings.outfit : hi === 1 ? settings.outfit2 : remote ? cfg.friend.outfit : looks[lookIdx++ % looks.length];
+      const helmet = hi >= 0 || remote ? PLAYER_HELMET : lids[lidIdx++ % lids.length];
+      const p = makePlayer(team, name, hi, outfit, helmet, remote ? cfg.friend.gun : null);
+      if (remote) { p.netCtl = true; p.netLife = 0; net.remote = p; }
       if (hi < 0) { p.bot.role = botIdx === 2 ? 'defend' : 'attack'; } // one guard per team, everyone else attacks
       placeAt(p, spawnPoint(team, i, n));
       p.protect = 0;
@@ -3133,6 +3176,7 @@ function fire(p, dx, dy, dz, extra = false, hand = 0) {
     vel: new THREE.Vector3(dx * speed, dy * speed, dz * speed), prev: new THREE.Vector3() };
   m.position.copy(b.pos);
   balls.push(b);
+  if (netShare(p)) netSend({ t: 'b', o: players.indexOf(p), p: v3(b.pos), v: v3(b.vel), bg: b.big, dr: b.drop, lf: b.life, gl: glowB ? 1 : 0, sk: b.seek, tg: lock ? players.indexOf(lock) : -1 });
   p.fireCd = p.human ? g.rate * (fxOn(p, 'rapid') ? 0.5 : 1) : rand(0.55, 1.0);   // Rapid Pizza
   p.protect = 0; p.mesh.visible = true;
   if (extra) return;
@@ -3144,6 +3188,9 @@ function fire(p, dx, dy, dz, extra = false, hand = 0) {
 }
 
 function splatPlayer(victim, shooter) {
+  if (net.role === 'guest' && net.inMatch && !net.applying) return;   // online: the host decides who got splatted
+  if (net.role === 'host' && netLive()) netSend({ t: 'k', v: players.indexOf(victim), s: players.indexOf(shooter) });
+  victim.deadSeq = net.seq;
   victim.alive = false; victim.respawnT = RESPAWN_TIME; victim.deaths++; victim.killedBy = shooter;
   // fall over instead of vanishing, with a big paint mark where the ball hit
   victim.mesh.visible = true; victim.deathT = 0; victim.fallSide = rand(-0.5, 0.5); victim.crouch = 0;
@@ -3176,7 +3223,9 @@ function splatPlayer(victim, shooter) {
 // Boss fights: you have 100 health per life, so one hit doesn't knock you out
 const BOSS_DMG = { ball: 8, blast: 30, stomp: 35 }, PLAYER_HP = 100;
 function hitPlayer(victim, shooter, kind) {
+  if (net.role === 'guest' && net.inMatch && !net.applying) return;
   if (fxOn(victim, 'lucky')) {   // Lucky Apple: this hit doesn't count
+    if (net.role === 'host' && victim.netCtl && netLive()) netSend({ t: 'lucky' });
     victim.fx.lucky = 0; victim.flinch = 1; burst(victim.pos.x, victim.pos.y + 1.2, victim.pos.z, victim.team, 12, 3); sfx.ding();
     const v = views[humans.indexOf(victim)]; if (v && v.toast) { v.toast.textContent = '🍎 Lucky Apple saved you!'; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show'); }
     return;
@@ -3189,6 +3238,7 @@ function hitPlayer(victim, shooter, kind) {
   splatPlayer(victim, shooter);
 }
 function respawn(p) {
+  if (net.role === 'guest' && p === humans[0]) net.life++;   // tells the host you're back
   p.hp = PLAYER_HP;
   placeAt(p, spawnPoint(p.team));
   if (p.human) { const v = views[humans.indexOf(p)]; if (v) v.out.classList.remove('show'); }
@@ -3261,6 +3311,7 @@ function eatSnack(p, k) {
   if (sn.fx === 'cookie') { p.nadeCd = {}; p.moveCd = 0; }
   if (sn.fx === 'freeze') for (const e of players) if (e.alive && e.team !== p.team && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 10) { e.slowT = 4; burst(e.pos.x, e.pos.y + 1.2, e.pos.z, p.team, 10, 2.5, iceMat); }
   sfx.eat();
+  if (net.role === 'guest' && netLive() && p === humans[0]) netSend({ t: 'e', fx: sn.fx, dur: sn.dur || 0 });
   const v = views[humans.indexOf(p)];
   if (v && v.toast) { v.toast.textContent = `${sn.emoji} ${sn.name}!${sn.dur ? ` ${sn.dur} s` : ''}`; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show'); }
 }
@@ -3348,10 +3399,13 @@ function launchNade(p, n, yaw, pitch, speed, from = null, child = null) {
   const rt = rightOf(p.yaw);
   const pos = from ? from.clone() : new THREE.Vector3(p.pos.x + dir.x * 0.5 + rt.x * 0.18, p.pos.y + (n.roll ? 0.5 : moveAmount(p).eye - 0.25), p.pos.z + dir.z * 0.5 + rt.z * 0.18);
   if (!from && insideObstacle(pos)) pos.set(p.pos.x, p.pos.y + 1.2, p.pos.z);
-  const spec = child || n;
-  const mesh = makeNadeMesh(spec, p.team); if (child) mesh.scale.multiplyScalar(0.6);
-  mesh.position.copy(pos); scene.add(mesh);
   const vel = dir.multiplyScalar(speed); if (!from) { vel.x += p.vel.x * 0.5; vel.z += p.vel.z * 0.5; }
+  if (!child && netShare(p)) netSend({ t: 'n', o: players.indexOf(p), id: n.id, p: v3(pos), v: v3(vel) });
+  pushNade(p, child || n, pos, vel, !!child);
+}
+function pushNade(p, spec, pos, vel, small) {
+  const mesh = makeNadeMesh(spec, p.team); if (small) mesh.scale.multiplyScalar(0.6);
+  mesh.position.copy(pos); scene.add(mesh);
   nades.push({ n: spec, owner: p, team: p.team, mesh, pos, vel, prev: pos.clone(), t: 0, stuck: false, rest: false, armed: 0, maxT: spec.mine ? 30 : spec.homing ? 7 : 8, target: null, pullT: 0 });
 }
 const _np = new THREE.Vector3();
@@ -3859,7 +3913,8 @@ function updateBalls(dt) {
         const dx = p.x - pl.pos.x, dz = p.z - pl.pos.z;
         const hr = HIT_RADIUS * (fxOn(pl, 'tiny') ? 0.6 : 1) + b.big;
         if (dx * dx + dz * dz < hr * hr && p.y > pl.pos.y - b.big && p.y < pl.pos.y + moveAmount(pl).hitH - 0.6 * (pl.crouch || 0) + b.big) {
-          if (safe(pl)) { burst(p.x, p.y, p.z, b.team, 5, 2); pl.flinch = 1; }
+          if (net.role === 'guest' && net.inMatch) burst(p.x, p.y, p.z, b.team, 4, 2);   // the host says if it counted
+          else if (safe(pl)) { burst(p.x, p.y, p.z, b.team, 5, 2); pl.flinch = 1; }
           else hitPlayer(pl, b.owner, 'ball');
           dead = true; break;
         }
@@ -4345,15 +4400,18 @@ function updatePlayer(p, dt, frozen) {
   const pv = p.mesh.userData.pivot, mv = moveAmount(p);
   pv.rotation.x = mv.lean; pv.rotation.z = mv.spin; pv.position.y = 0.9 - mv.drop;
   // snack looks: tiny, invisible, shield bubble
-  p.mesh.scale.setScalar(fxOn(p, 'tiny') ? 0.6 : 1);
   if (fxOn(p, 'invis')) { p.mesh.visible = false; p.wasInvis = true; } else if (p.wasInvis) { p.wasInvis = false; p.mesh.visible = true; }
+  snackLooks(p);
+  // little dust trail while sliding
+  if (p.move && p.move.type === 'slide' && Math.random() < dt * 25) burst(p.pos.x, p.pos.y + 0.1, p.pos.z, p.team, 1, 1.2, dustMat);
+}
+function snackLooks(p) {
+  p.mesh.scale.setScalar(fxOn(p, 'tiny') ? 0.6 : 1);
   if (fxOn(p, 'shield') && !p.bubble) {
     p.bubble = new THREE.Mesh(gunGeo('bubble', () => new THREE.SphereGeometry(1.15, 24, 16)), gunMat('bubble' + p.team, () => new THREE.MeshBasicMaterial({ color: TEAMS[p.team].color, transparent: true, opacity: 0.22, depthWrite: false })));
     p.bubble.position.y = 1.05; p.bubble.layers.set(p.human ? 1 + p.hi : 0); p.mesh.add(p.bubble);
   }
   if (p.bubble) p.bubble.visible = fxOn(p, 'shield');
-  // little dust trail while sliding
-  if (p.move && p.move.type === 'slide' && Math.random() < dt * 25) burst(p.pos.x, p.pos.y + 0.1, p.pos.z, p.team, 1, 1.2, dustMat);
 }
 function separatePlayers() {
   for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) {
@@ -4362,7 +4420,8 @@ function separatePlayers() {
     if (d < 1.0 && d > 1e-4) {
       // bots get out of the way of humans; two bots (or two humans) share the push
       const overlap = 1.0 - d;
-      const wa = a.human && !b.human ? 0 : !a.human && b.human ? 1 : 0.5;
+      if (a.netCtl && b.netCtl) continue;   // online players are moved by their own PC
+      const wa = a.netCtl ? 0 : b.netCtl ? 1 : a.human && !b.human ? 0 : !a.human && b.human ? 1 : 0.5;
       a.pos.x -= dx / d * overlap * wa; a.pos.z -= dz / d * overlap * wa;
       b.pos.x += dx / d * overlap * (1 - wa); b.pos.z += dz / d * overlap * (1 - wa);
       resolveCircle(a.pos, a.human ? 0.34 : 0.45); resolveCircle(b.pos, b.human ? 0.34 : 0.45);
@@ -4374,6 +4433,8 @@ function separatePlayers() {
 //  MATCH FLOW
 // =====================================================================
 function startMatch() {
+  if (net.role === 'guest' && net.conn) return;               // online: the host starts the match
+  if (net.role === 'host' && net.conn && net.conn.open) return startHostOnline();
   const isBoss = settings.game === 'boss';
   if (isBoss) {   // once a week!
     if (bossLockLeft() > 0) { initAudio(); sfx.beep(false); return; }
@@ -4382,10 +4443,14 @@ function startMatch() {
   }
   initAudio();
   setupMatch(isBoss ? { ...settings, mode: 'solo', size: 1, map: 'arena' } : settings);
+  beginMatchUI();
+  if (isBoss) showBanner('MEGA BOT', TEAMS[1].css);
+}
+function beginMatchUI() {
   state = 'countdown'; countdownT = 3.5; lastBeep = -1;
+  ['outfits', 'shop', 'netBox', 'adminBox'].forEach(id => $(id).classList.add('hidden'));
   $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('pause').classList.add('hidden');
   hudEl.classList.remove('hidden'); $('countdown').classList.remove('hidden');
-  if (isBoss) showBanner('MEGA BOT', TEAMS[1].css);
   lockPointer();
 }
 // ---------- POINTS: 10 per splat, 50 for a team win, 75 for the most splats. Saved on this computer, they keep adding up ----------
@@ -4406,7 +4471,10 @@ function countUp(el, from, to, ms = 1400) {   // makes the total tick up like a 
   requestAnimationFrame(step);
 }
 function endMatch() {
+  if (net.role === 'host' && netLive()) netSend({ t: 'end', sc: score, k: players.map(p => p.kills) });
   state = 'over'; sfx.whistle(); $('againBtn').classList.remove('hidden');
+  if (net.role === 'guest' && net.inMatch) $('againBtn').classList.add('hidden');   // the host picks "play again"
+  net.paused = false;
   if (document.pointerLockElement) document.exitPointerLock();
   $('countdown').classList.add('hidden');
   const w = score[0] > score[1] ? 0 : score[1] > score[0] ? 1 : -1;
@@ -4437,6 +4505,8 @@ function endMatch() {
     setTimeout(() => counts.forEach(([i, a, b]) => countUp($('ptsTot' + i), a, b)), 450); } }, 1200);
 }
 function goMenu() {
+  if (net.inMatch) { netSend({ t: net.role === 'host' ? 'menu' : 'quit' }); net.inMatch = false; net.remote = null; }
+  net.paused = false;
   state = 'menu'; applyMute();
   $('end').classList.add('hidden'); $('pause').classList.add('hidden'); $('countdown').classList.add('hidden');
   hudEl.classList.add('hidden'); $('menu').classList.remove('hidden'); renderPoints();
@@ -4445,10 +4515,12 @@ function goMenu() {
 }
 function pauseGame() {
   if (state !== 'playing' && state !== 'countdown') return;
+  if (net.inMatch) { net.paused = true; mouseDown = false; $('pause').classList.remove('hidden'); return; }   // online: the game keeps going!
   pausedFrom = state; state = 'paused'; mouseDown = false; applyMute();
   $('pause').classList.remove('hidden');
 }
 function resumeGame() {
+  if (net.paused) { net.paused = false; $('pause').classList.add('hidden'); lockPointer(); return; }
   if (state !== 'paused') return;
   state = pausedFrom; $('pause').classList.add('hidden'); applyMute();
   lockPointer();
@@ -4481,7 +4553,7 @@ addEventListener('keydown', e => {
     if (k2 !== undefined && humans[1]) selectSlot(humans[1], k2);
   }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
-    if (state === 'paused') resumeGame(); else pauseGame();
+    if (state === 'paused' || net.paused) resumeGame(); else pauseGame();
   }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -4534,6 +4606,7 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   renderControls();
 }));
 function renderControls() {
+  setTimeout(netMenuUI, 0);
   refreshOutfitButtons(); refreshGunButtons(); renderPoints();
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   const bossMode = settings.game === 'boss', lock = bossLockLeft();
@@ -4571,7 +4644,7 @@ function renderOutfitGrid() {
     <img src="${outfitPicture(id, ofPlayer)}" alt=""><span>${OUTFIT_NAMES[id]}</span><span class="ofTag">${MAP_OUTFITS.forest.includes(id) ? '🌲 Forest gear' : '🏟️ Arena gear'}</span></button>`).join('');
 }
 function openOutfits(i) { ofPlayer = i; initAudio(); sfx.beep(false); renderOutfitGrid(); $('menu').classList.add('hidden'); $('outfits').classList.remove('hidden'); }
-function closeOutfits() { $('outfits').classList.add('hidden'); $('menu').classList.remove('hidden'); refreshOutfitButtons(); }
+function closeOutfits() { $('outfits').classList.add('hidden'); $('menu').classList.remove('hidden'); refreshOutfitButtons(); sendHello(); }
 $('ofBtn0').onclick = () => openOutfits(0);
 $('ofBtn1').onclick = () => openOutfits(1);
 $('ofDone').onclick = () => { sfx.beep(true); closeOutfits(); };
@@ -4653,7 +4726,7 @@ function renderSnackShop(i, a, pts) {
   }).join('');
 }
 function openShop(i) { shopPlayer = i; initAudio(); sfx.beep(false); $('menu').classList.add('hidden'); $('shop').classList.remove('hidden'); renderShop(); $('shop').scrollTop = 0; }
-function closeShop() { $('shop').classList.add('hidden'); $('menu').classList.remove('hidden'); refreshGunButtons(); renderPoints(); }
+function closeShop() { $('shop').classList.add('hidden'); $('menu').classList.remove('hidden'); refreshGunButtons(); renderPoints(); sendHello(); }
 $('gunBtn0').onclick = () => openShop(0);
 $('gunBtn1').onclick = () => openShop(1);
 $('shopDone').onclick = () => { sfx.beep(true); closeShop(); };
@@ -4718,6 +4791,303 @@ $('quitBtn').onclick = goMenu;
 $('resumeBtn').onclick = resumeGame;
 
 // =====================================================================
+//  ONLINE: two PCs in the same match. The HOST runs the bots and decides every splat;
+//  the FRIEND moves their own player and sends their shots. Connects with PeerJS
+//  (a free helper that links two browsers directly). It only loads when you press Host or Join.
+// =====================================================================
+const NET_PREFIX = 'pbarena-k7-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', NET_DELAY = 100;
+const r2 = v => Math.round(v * 100) / 100, v3 = v => [r2(v.x), r2(v.y), r2(v.z)];
+const netLive = () => !!(net.conn && net.conn.open && net.inMatch);
+const netShare = p => netLive() && !p.netCtl && (net.role === 'host' || p === humans[0]);   // things I should tell the other PC about
+function netSend(e) { if (net.conn && net.conn.open) net.q.push(e); }
+function loadPeerLib() {
+  if (window.Peer) return Promise.resolve();
+  if (net.libP) return net.libP;
+  return net.libP = new Promise((ok, bad) => {
+    const sc = document.createElement('script'); sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload = ok; sc.onerror = () => { net.libP = null; sc.remove(); bad(); }; document.head.appendChild(sc);
+  });
+}
+function netErr(err) {
+  const t = err && err.type;
+  if (t === 'peer-unavailable') return 'No game found with that code. Check it and try again.';
+  if (t === 'browser-incompatible') return "This browser can't do online play. Try Chrome or Edge.";
+  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return "Can't reach the online helper. Check your internet and try again.";
+  return 'Something went wrong (' + (t || 'unknown') + '). Try again.';
+}
+function netMsg(text, cls = '') { $('netMsg').textContent = text; $('netMsg').className = 'adminMsg ' + cls; }
+function netReset() {
+  clearTimeout(net.joinTimer);
+  const c = net.conn, p = net.peer;
+  Object.assign(net, { role: null, peer: null, conn: null, code: '', friend: null, q: [], inMatch: false, paused: false, remote: null });
+  try { c && c.close(); } catch (e) {}
+  try { p && p.destroy(); } catch (e) {}
+  renderControls();
+}
+async function hostGame() {
+  initAudio(); sfx.beep(false);
+  if (net.role !== 'host') {
+    netReset(); net.role = 'host'; $('netCode').textContent = '·····'; netMsg('Getting a code…');
+    openNetBox();
+    try { await loadPeerLib(); } catch (e) { net.role = null; netMsg("❌ Can't reach the internet. Check your Wi-Fi and try again.", 'bad'); return; }
+    const tryCode = tries => {
+      if (net.role !== 'host') return;
+      const code = Array.from({ length: 5 }, () => CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0]).join('');
+      const peer = new Peer(NET_PREFIX + code); net.peer = peer;
+      peer.on('open', () => { if (net.peer !== peer) return; net.code = code; $('netCode').textContent = code; netMsg('Waiting for your friend to join…'); netMenuUI(); });
+      peer.on('connection', c => {
+        if (net.peer !== peer) return;
+        if (net.conn && net.conn.open) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }   // only 2 players
+        wireConn(c);
+      });
+      peer.on('error', err => {
+        if (net.peer !== peer) return;
+        if (err.type === 'unavailable-id' && tries < 4) { peer.destroy(); tryCode(tries + 1); return; }   // code taken: pick another
+        if (err.type === 'peer-unavailable') return;
+        netMsg('❌ ' + netErr(err), 'bad');
+      });
+      peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch (e) {} });
+    };
+    tryCode(0);
+  } else openNetBox();
+}
+async function joinGame() {
+  const code = $('netInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 5) { netMsg('Codes have 5 letters and numbers.', 'bad'); return; }
+  initAudio(); sfx.beep(false);
+  netReset(); net.role = 'guest'; net.code = code; netMsg('Connecting…'); updateNetBox();
+  try { await loadPeerLib(); } catch (e) { net.role = null; netMsg("❌ Can't reach the internet. Check your Wi-Fi and try again.", 'bad'); updateNetBox(); return; }
+  if (net.role !== 'guest') return;
+  const peer = new Peer(); net.peer = peer;
+  peer.on('open', () => {
+    if (net.peer !== peer) return;
+    wireConn(peer.connect(NET_PREFIX + code, { reliable: true }));
+    net.joinTimer = setTimeout(() => { if (net.peer === peer && !(net.conn && net.conn.open)) { netMsg('❌ No game found with that code. Check it and try again.', 'bad'); netReset(); updateNetBox(); } }, 9000);
+  });
+  peer.on('error', err => { if (net.peer !== peer) return; netMsg('❌ ' + netErr(err), 'bad'); if (!(net.conn && net.conn.open)) { netReset(); updateNetBox(); } });
+}
+function wireConn(c) {
+  net.conn = c;
+  c.on('open', () => {
+    if (net.conn !== c) return;
+    clearTimeout(net.joinTimer); sfx.ding();
+    if (net.role === 'guest') { netMsg('✅ Connected! Waiting for the host to press START…', 'good'); sendHello(); }
+    else netMsg('✅ Your friend joined! Close this, pick a map and press START.', 'good');
+    renderControls(); updateNetBox();
+  });
+  c.on('data', m => { if (net.conn === c) onNet(m); });
+  c.on('close', () => { if (net.conn === c) netLost(); });
+  c.on('error', () => { if (net.conn === c) netLost(); });
+}
+function sendHello() {   // the friend tells the host what they look like
+  if (net.role !== 'guest' || !net.conn || !net.conn.open) return;
+  net.conn.send({ t: 'hello', outfit: settings.outfit, gun: equippedGun(0).id });
+}
+function netLost() {
+  const wasGuest = net.role === 'guest', inMatch = net.inMatch;
+  if (wasGuest) {
+    netReset();
+    if (inMatch) goMenu();
+    openNetBox('join'); netMsg('❌ Lost the connection to the host.', 'bad');
+  } else {
+    net.conn = null; net.friend = null; net.q = [];
+    if (inMatch) netDropRemote();
+    net.inMatch = false;
+    netMsg('Your friend left. Waiting for someone to join…'); renderControls(); updateNetBox();
+    if (inMatch) announce('🔌 P2 left the match');
+  }
+}
+function netDropRemote() {   // the friend left the match: their player disappears
+  const p = net.remote; net.remote = null; if (!p) return;
+  p.alive = false; p.respawnT = 1e9; p.netLife = Infinity; p.mesh.visible = false; p.deathT = 9;
+}
+function onNet(m) {
+  if (!m || !m.t) return;
+  net.seq++;
+  if (m.t === 'hello') {   // host: remember the friend's outfit + gun
+    net.friend = { outfit: OUTFIT_NAMES[m.outfit] ? m.outfit : 'runner', gun: GUN[m.gun] ? m.gun : GUNS[0].id };
+  } else if (m.t === 'full') { netMsg('❌ That game already has 2 players.', 'bad'); netReset(); updateNetBox(); }
+  else if (m.t === 'start') startOnline(m);
+  else if (m.t === 's') netSnap(m);
+  else if (m.t === 'g') netGuestState(m);
+  else if (m.t === 'ev') { net.applying = true; try { for (const e of m.e) netEvent(e); } finally { net.applying = false; } }
+}
+function netEvent(e) {
+  const P = i => players[i];
+  if (e.t === 'b') {   // a paintball someone fired on the other PC
+    const p = P(e.o); if (!p || !net.inMatch) return;
+    const mm = ballPool.pop() || (() => { const x = new THREE.Mesh(ballGeo); scene.add(x); return x; })();
+    mm.material = (e.gl ? glowBallMats : ballMats)[p.team]; mm.visible = true; mm.scale.setScalar(1 + e.bg * 4);
+    const tg = e.tg >= 0 ? P(e.tg) : null, vel = new THREE.Vector3(...e.v);
+    const b = { mesh: mm, owner: p, team: p.team, life: e.lf, speed: vel.length(), drop: e.dr, big: e.bg, seek: e.sk || 0, target: tg, lockX: tg ? tg.pos.x : 0, lockZ: tg ? tg.pos.z : 0,
+      pos: new THREE.Vector3(...e.p), vel, prev: new THREE.Vector3() };
+    mm.position.copy(b.pos); balls.push(b);
+    sfx.shoot(volAt(b.pos.x, b.pos.z) * 0.8);
+  } else if (e.t === 'n') {   // a grenade
+    const p = P(e.o), n = NADE[e.id]; if (!p || !n || !net.inMatch) return;
+    pushNade(p, n, new THREE.Vector3(...e.p), new THREE.Vector3(...e.v), false); sfx.toss();
+  } else if (e.t === 'k') {   // host says: someone got splatted
+    const v = P(e.v), s = P(e.s); if (v && s && v.alive && net.inMatch) splatPlayer(v, s);
+  } else if (e.t === 'e') {   // the friend ate a snack
+    const p = net.remote; if (!p) return;
+    if (e.dur) p.fx[e.fx] = e.dur;
+    if (e.fx === 'freeze') for (const x of players) if (x.alive && x.team !== p.team && Math.hypot(x.pos.x - p.pos.x, x.pos.z - p.pos.z) < 10) { x.slowT = 4; burst(x.pos.x, x.pos.y + 1.2, x.pos.z, p.team, 10, 2.5, iceMat); }
+  } else if (e.t === 'lucky') {
+    const h = humans[0]; if (!h) return; h.fx.lucky = 0; h.flinch = 1; sfx.ding();
+    const v = views[0]; if (v && v.toast) { v.toast.textContent = '🍎 Lucky Apple saved you!'; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show'); }
+  } else if (e.t === 'end') {
+    if (net.role !== 'guest' || !net.inMatch) return;
+    score = e.sc; e.k.forEach((k, i) => { if (players[i]) players[i].kills = k; }); updateScoreHUD(); endMatch();
+  } else if (e.t === 'menu') {
+    if (net.role === 'guest' && net.inMatch) { net.inMatch = false; goMenu(); }
+  } else if (e.t === 'quit') {
+    if (net.role === 'host' && net.inMatch) { netDropRemote(); announce('🚪 P2 went back to the menu'); }
+  }
+}
+function startHostOnline() {
+  initAudio();
+  const friend = net.friend || { outfit: 'runner', gun: GUNS[0].id };
+  setupMatch({ ...settings, game: 'manhunt', mode: 'online', size: net.same ? Math.max(2, settings.size) : settings.size, friend });
+  net.inMatch = true; net.paused = false; net.q = [];
+  const me = players.indexOf(net.remote);
+  net.conn.send({ t: 'start', map: settings.map, minutes: settings.minutes, me,
+    roster: players.map(p => ({ team: p.team, name: p === humans[0] ? 'P1' : p.name, outfit: p.outfit, helmet: p.helmet, gun: p.gun.id, x: r2(p.pos.x), z: r2(p.pos.z), yaw: r2(p.yaw) })) });
+  beginMatchUI();
+}
+function startOnline(m) {   // friend: the host pressed START
+  if (net.role !== 'guest') return;
+  initAudio();
+  settings.map = m.map;
+  document.querySelectorAll('[data-key="map"] button').forEach(b => b.classList.toggle('on', b.dataset.v === m.map));
+  net.inMatch = true; net.paused = false; net.life = 0; net.q = [];
+  setupMatch({ game: 'manhunt', map: m.map, mode: 'online', minutes: m.minutes, size: 0, roster: m.roster, me: m.me });
+  beginMatchUI();
+}
+function netRoster(cfg) {
+  const lids = ['number', 'carbon', 'factory'];
+  cfg.roster.forEach((r, i) => {
+    const mine = i === cfg.me;
+    const p = makePlayer(r.team ? 1 : 0, mine ? 'You' : String(r.name).slice(0, 24), mine ? 0 : -1, mine ? settings.outfit : OUTFIT_NAMES[r.outfit] ? r.outfit : 'runner',
+      lids.includes(r.helmet) ? r.helmet : PLAYER_HELMET, mine ? null : r.gun);
+    placeAt(p, { x: +r.x || 0, z: +r.z || 0 }); p.yaw = p.meshYaw = +r.yaw || 0; p.protect = 0;
+    if (!mine) p.netCtl = true;
+    players.push(p); if (mine) humans[0] = p;
+  });
+}
+// every player squeezed into a short list of numbers
+function encP(p) {
+  const mv = !p.alive ? null : p.netCtl ? p.netMv : moveAmount(p);
+  return [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch),
+    (p.alive ? 1 : 0) | (p.mesh.visible ? 2 : 0) | (fxOn(p, 'tiny') ? 4 : 0) | (fxOn(p, 'shield') ? 8 : 0),
+    r2(p.crouch || 0), mv ? r2(mv.lean) : 0, mv ? r2(mv.spin) : 0, mv ? r2(mv.drop) : 0];
+}
+function netPush(p, a) { const buf = p.nb || (p.nb = []); buf.push({ t: performance.now(), seq: net.seq, a }); if (buf.length > 14) buf.shift(); }
+function netSnap(m) {   // friend: where everyone is, from the host
+  if (net.role !== 'guest' || !net.inMatch || !Array.isArray(m.P) || m.P.length !== players.length) return;
+  matchTime = m.tm;
+  if (score[0] !== m.sc[0] || score[1] !== m.sc[1]) { score = m.sc; updateScoreHUD(); }
+  m.P.forEach((a, i) => { if (players[i].netCtl) netPush(players[i], a); });
+  const me = humans[0]; if (me && m.ms > (me.slowT || 0) + 0.3) me.slowT = m.ms;   // a Frost Bomb or Ice Pop got you
+}
+function netGuestState(m) {   // host: where the friend is
+  const p = net.remote; if (!p || !Array.isArray(m.a)) return;
+  netPush(p, m.a);
+  if (!p.alive && m.life > p.netLife) { placeAt(p, { x: m.a[0], z: m.a[2] }); p.nb = [p.nb[p.nb.length - 1]]; }   // they came back
+  p.netLife = Math.max(p.netLife, m.life || 0);
+  p.protect = +m.pr || 0;
+}
+function updatePuppet(p, dt) {   // a player moved by the other PC: slide smoothly between the updates
+  const buf = p.nb, last = buf && buf[buf.length - 1];
+  if (!p.alive) {
+    if (net.role === 'guest' && last && last.seq > (p.deadSeq || 0) && last.a[5] & 1) { placeAt(p, { x: last.a[0], z: last.a[2] }); p.protect = 0; p.nb = [last]; }   // back from a splat
+    else {   // falling-down animation
+      p.deathT = (p.deathT || 0) + dt;
+      const r = p.mesh.userData, k = Math.min(1, p.deathT / 0.6), e = 1 - (1 - k) ** 3;
+      r.pivot.rotation.x = e * 1.45 * (p.fallBack || 1); r.pivot.rotation.z = e * (p.fallSide || 0); r.pivot.position.y = 0.9 - e * 0.68;
+      r.spine.rotation.x = e * -0.3 * (p.fallBack || 1);
+      if (p.deathT > 2.1) p.mesh.position.y = (p.visY || 0) - (p.deathT - 2.1) * 1.1;
+      if (p.deathT > 2.7) p.mesh.visible = false;
+      return;
+    }
+  }
+  if (net.role === 'host') {   // the host keeps the friend's snack timers so hits work right
+    for (const k in p.fx) if (p.fx[k] > 0) p.fx[k] -= dt;
+    if (p.slowT > 0) p.slowT -= dt;
+  }
+  if (!last) return;
+  const rt = performance.now() - NET_DELAY;
+  let A = buf[0], B = buf[0];
+  for (let i = buf.length - 1; i >= 0; i--) if (buf[i].t <= rt) { A = buf[i]; B = buf[i + 1] || buf[i]; break; }
+  const a = A.a, b = B.a, k = B === A ? 0 : clamp((rt - A.t) / (B.t - A.t), 0, 1), L = i => a[i] + (b[i] - a[i]) * k;
+  const jump = Math.hypot(b[0] - a[0], b[2] - a[2]) > 6;   // respawned somewhere else: don't slide across the map
+  const ox = p.pos.x, oz = p.pos.z;
+  p.pos.set(jump ? b[0] : L(0), jump ? b[1] : L(1), jump ? b[2] : L(2));
+  p.yaw = a[3] + angleDiff(a[3], b[3]) * k; p.pitch = L(4); p.crouch = L(6);
+  p.netMv = { lean: L(7), spin: L(8), drop: L(9) };
+  if (dt > 0) {
+    const vx = (p.pos.x - ox) / dt, vz = (p.pos.z - oz) / dt, ok = Math.hypot(vx, vz) < 20 ? 1 : 0, w = Math.min(1, dt * 10);
+    p.vel.x += (vx * ok - p.vel.x) * w; p.vel.z += (vz * ok - p.vel.z) * w;
+  }
+  const fl = last.a[5];
+  if (net.role === 'guest') { p.fx.tiny = fl & 4 ? 1 : 0; p.fx.shield = fl & 8 ? 1 : 0; }   // show their snack looks
+  p.visY = p.pos.y; p.walk += Math.hypot(p.vel.x, p.vel.z) * dt * 2.2;
+  p.mesh.position.set(p.pos.x, p.pos.y, p.pos.z);
+  p.meshYaw = p.yaw; p.mesh.rotation.y = p.yaw;
+  animateCharacter(p, dt);
+  const pv = p.mesh.userData.pivot; pv.rotation.x = p.netMv.lean; pv.rotation.z = p.netMv.spin; pv.position.y = 0.9 - p.netMv.drop;
+  p.mesh.visible = !!(fl & 2);
+  snackLooks(p);
+}
+function netTick(dt) {   // after every frame: send what happened
+  if (!net.conn || !net.conn.open) return;
+  if (net.q.length) { net.conn.send({ t: 'ev', e: net.q }); net.q = []; }
+  if (!net.inMatch || (state !== 'playing' && state !== 'countdown')) return;
+  net.sendT -= dt; if (net.sendT > 0) return; net.sendT = 1 / 20;   // 20 updates a second
+  if (net.role === 'host') net.conn.send({ t: 's', tm: r2(matchTime), sc: score, ms: net.remote ? r2(Math.max(0, net.remote.slowT || 0)) : 0, P: players.map(encP) });
+  else if (humans[0]) net.conn.send({ t: 'g', a: encP(humans[0]), life: net.life, pr: r2(Math.max(0, humans[0].protect)) });
+}
+// ----- menu bits -----
+function netMenuUI() {
+  const st = $('netStatus'), linked = !!(net.conn && net.conn.open);
+  st.classList.toggle('hidden', !net.role);
+  if (net.role === 'host') st.innerHTML = linked ? `🟢 <b>Your friend is connected!</b> Pick a map and press START. <span>(online plays Manhunt)</span>`
+    : `🌐 Hosting · code <b>${net.code || '…'}</b> · waiting for your friend… <span>(click for the code)</span>`;
+  else if (net.role === 'guest') st.innerHTML = linked ? `🟢 <b>Connected!</b> Waiting for the host to press START… <span>(they pick the map)</span>` : `🔗 Connecting…`;
+  $('hostBtn').textContent = net.role === 'host' ? '🌐 Hosting…' : '🌐 Host a game';
+  $('joinBtn').textContent = net.role === 'guest' ? '🔗 Joined' : '🔗 Join a friend';
+  if (!net.role) { $('rowGame').style.display = $('rules').style.display = ''; return; }
+  $('rowGame').style.display = $('rowPlayers').style.display = 'none'; $('rules').style.display = 'none';
+  if (settings.game !== 'manhunt') { settings.game = 'manhunt'; document.querySelectorAll('[data-key="game"] button').forEach(b => b.classList.toggle('on', b.dataset.v === 'manhunt')); }
+  const guest = net.role === 'guest';
+  ['rowMap', 'rowTeams', 'rowTime'].forEach(id => $(id).style.display = guest ? 'none' : '');
+  $('startBtn').textContent = guest ? (linked ? '⏳ WAITING FOR HOST…' : '🔗 CONNECTING…') : linked ? 'START ONLINE!' : 'START!';
+  $('startBtn').classList.toggle('locked', guest);
+}
+function openNetBox(kind) {
+  if (kind === 'join' || (!kind && net.role === 'guest')) net.boxKind = 'join'; else net.boxKind = kind || 'host';
+  $('netBox').classList.remove('hidden'); updateNetBox();
+  if (net.boxKind === 'join' && net.role !== 'guest') setTimeout(() => $('netInput').focus(), 50);
+}
+function updateNetBox() {
+  const host = net.boxKind !== 'join', linked = !!(net.conn && net.conn.open);
+  $('netTitle').textContent = host ? '🌐 Host a game' : '🔗 Join a friend';
+  $('netHost').style.display = host ? '' : 'none'; $('netJoin').style.display = host || (net.role === 'guest' && linked) ? 'none' : '';
+  $('netTeams').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.same === '1') === net.same));
+  $('netOk').textContent = host || net.role === 'guest' ? 'Done' : 'Join';
+  $('netCancel').textContent = host ? (net.role === 'host' ? 'Stop hosting' : 'Cancel') : net.role === 'guest' ? 'Leave' : 'Cancel';
+}
+$('hostBtn').onclick = () => { if (net.role === 'guest') netReset(); hostGame(); };
+$('joinBtn').onclick = () => { initAudio(); sfx.beep(false); if (net.role === 'host') netReset(); if (net.role !== 'guest') netMsg(''); openNetBox('join'); };
+$('netStatus').onclick = () => openNetBox();
+$('netOk').onclick = () => { if (net.boxKind === 'join' && net.role !== 'guest') joinGame(); else { sfx.beep(true); $('netBox').classList.add('hidden'); } };
+$('netCancel').onclick = () => { sfx.beep(false); if ((net.boxKind === 'join') === (net.role === 'guest') && net.role) netReset(); $('netBox').classList.add('hidden'); };
+$('netTeams').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; net.same = b.dataset.same === '1'; sfx.beep(false); updateNetBox(); });
+$('netInput').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') joinGame(); if (e.key === 'Escape') $('netBox').classList.add('hidden'); });
+$('netInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+$('netBox').addEventListener('click', e => { if (e.target.id === 'netBox') $('netBox').classList.add('hidden'); });
+addEventListener('beforeunload', () => { try { net.conn && net.conn.close(); net.peer && net.peer.destroy(); } catch (e) {} });
+
+// =====================================================================
 //  MAIN LOOP
 // =====================================================================
 function update(dt) {
@@ -4735,7 +5105,7 @@ function update(dt) {
     }
     if (countdownT <= 0) { state = 'playing'; $('countdown').classList.add('hidden'); }
   }
-  if (state === 'playing') {
+  if (state === 'playing' && !(net.role === 'guest' && net.inMatch)) {   // (online friend: the host's clock is used)
     const before = Math.ceil(matchTime);
     matchTime -= dt;
     const after = Math.ceil(matchTime);
@@ -4747,7 +5117,7 @@ function update(dt) {
 
   if (state === 'playing' || state === 'menu' || state === 'countdown') {
     const frozen = state === 'countdown';
-    for (const p of players) updatePlayer(p, dt, frozen);
+    for (const p of players) if (p.netCtl) updatePuppet(p, dt); else updatePlayer(p, dt, frozen);
     separatePlayers();
     if (game === 'ctf' && state === 'playing') updateCTF(dt);
   }
@@ -4907,6 +5277,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   update(dt);
+  netTick(dt);
   render();
 }
 addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
