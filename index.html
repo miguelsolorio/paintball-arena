@@ -67,6 +67,16 @@
   .slot .key { position: absolute; left: 4px; top: 1px; z-index: 2; font-size: 11px; font-weight: 900; text-shadow: 0 1px 2px #000; }
   .slot .cdv { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) calc(var(--cd, 0) * 360deg), transparent 0); }
   .slot .cdt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; text-shadow: 0 2px 4px #000; }
+  /* snacks (in matches) */
+  .snackbar { position: absolute; bottom: 14px; left: calc(50% + 178px); display: flex; gap: 6px; pointer-events: none; }
+  .slot.snackSlot { width: min(56px, 7.5vw); height: min(56px, 7.5vw); }
+  .slot.snackSlot img { object-fit: contain; }
+  .fxRow { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+  .fxRow span { padding: 3px 9px; border-radius: 99px; background: rgba(10,14,25,.65); border: 2px solid rgba(255,255,255,.3); font-weight: 900; font-size: 15px; color: #fff; }
+  .fxTint { position: absolute; inset: 0; pointer-events: none; transition: background .25s, box-shadow .25s; }
+  .snackToast { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-weight: 900; font-size: clamp(16px, 2.6vw, 26px); color: #fff; text-shadow: 0 2px 6px #000; white-space: nowrap; opacity: 0; pointer-events: none; }
+  .snackToast.show { animation: snackPop 1.6s ease-out forwards; }
+  @keyframes snackPop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 25% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
   /* admin code */
   .adminBtn { display: block; margin: 10px auto 0; padding: 7px 16px; font-size: 14px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
   .adminBtn:hover { background: rgba(255,255,255,.2); color: #fff; }
@@ -326,9 +336,9 @@
   <div class="panel">
     <div class="shopTop"><div class="ofTabs" id="shopTabs"><button data-p="0" class="on">Player 1</button><button data-p="1">Player 2</button></div>
       <div class="ptsBadge" id="shopPts"></div></div>
-    <div class="ldTitle">YOUR TASKBAR <span>pick a slot, then pick what goes in it</span></div>
+    <div class="ldTitle" id="loadTitle">YOUR TASKBAR <span>pick a slot, then pick what goes in it</span></div>
     <div class="loadBar" id="loadBar"></div>
-    <div class="ofTabs catTabs" id="catTabs"><button data-c="gun" class="on">🔫 Guns</button><button data-c="pistol">🤠 Pistols</button><button data-c="nade">💣 Grenades</button></div>
+    <div class="ofTabs catTabs" id="catTabs"><button data-c="gun" class="on">🔫 Guns</button><button data-c="pistol">🤠 Pistols</button><button data-c="nade">💣 Grenades</button><button data-c="snack">🍔 Snacks</button></div>
     <div class="shopGrid" id="shopGrid"></div>
     <button class="big" id="shopDone">DONE</button>
   </div>
@@ -493,6 +503,7 @@ const sfx = {
   out: () => { tone('square', 420, 80, 0.55, 0.12); noise(0.35, 0.55, 'lowpass', 2500, 150); },
   slide: () => { noise(0.55, 0.4, 'bandpass', 1400, 250, 0.7); },
   roll: () => { noise(0.35, 0.35, 'lowpass', 900, 150); tone('sine', 130, 55, 0.2, 0.3, 0.25); },
+  eat: () => { for (let i = 0; i < 3; i++) noise(0.06, 0.35, 'bandpass', 1500, 900, 1.2, i * 0.09); tone('sine', 660, 990, 0.18, 0.22, 0.3); },
   jump: () => { noise(0.12, 0.25, 'bandpass', 900, 1800, 0.8); tone('sine', 180, 320, 0.12, 0.18); },
   land: () => { noise(0.14, 0.3, 'lowpass', 700, 120); },
   beep: hi => tone('square', hi ? 1040 : 660, hi ? 1040 : 660, hi ? 0.4 : 0.15, 0.12),
@@ -2149,6 +2160,7 @@ function armory(i) {
   if (!a.slots) a.slots = [a.equipped || 'starter', null, null, null];   // the taskbar (loadout)
   while (a.slots.length < 4) a.slots.push(null);
   a.slots = a.slots.map(id => id && (GUN[id] || NADE[id]) && owns(a, id) ? id : null);
+  a.snacks = (a.snacks || []).slice(0, 2).map(id => id && SNACK[id] && owns(a, id) ? id : null); while (a.snacks.length < 2) a.snacks.push(null);   // the 2 snacks you bring (R / T)
   return a;
 }
 function saveArmory(i, a) { armoryMem[i] = a; try { localStorage.setItem('paintballArmory' + i, JSON.stringify(a)); } catch (e) {} }
@@ -2533,6 +2545,7 @@ const cams = [0, 1].map(i => {
   const c = new THREE.PerspectiveCamera(75, 1, 0.05, 700);
   c.rotation.order = 'YXZ';
   c.layers.enable(i === 0 ? 2 : 1); // see the OTHER human's body
+  c.layers.enable(3 + i);            // your own radar / night-vision markers
   scene.add(c);
   return c;
 });
@@ -2837,7 +2850,7 @@ function makePlayer(team, name, humanIndex, outfit, helmet) {
     slot = slots.findIndex(Boolean);
   }
   const p = {
-    admin: humanIndex >= 0 && isAdmin(armory(humanIndex)), gun: slots && slots[slot].gun || gun, heldNade: slots && slots[slot].nade || null, slots, slot, nadeCd: {}, slowT: 0, burstLeft: 0, burstT: 0,
+    admin: humanIndex >= 0 && isAdmin(armory(humanIndex)), gun: slots && slots[slot].gun || gun, heldNade: slots && slots[slot].nade || null, slots, slot, nadeCd: {}, slowT: 0, fx: {}, snackCd: {}, snacks: humanIndex >= 0 ? armory(humanIndex).snacks.map(id => id ? SNACK[id] : null) : [null, null], burstLeft: 0, burstT: 0,
     team, name, human: humanIndex >= 0, hi: humanIndex,
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0,
     alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, caps: 0, carrying: null, fireCd: 0, walk: 0, killedBy: null,
@@ -2856,7 +2869,7 @@ function placeAt(p, sp) {
   p.pos.set(sp.x, 0, sp.z); resolveCircle(p.pos, 0.45); p.vy = 0; p.visY = 0;
   p.yaw = p.team === 0 ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
   p.vel.set(0, 0, 0); p.alive = true; p.protect = SPAWN_SHIELD; p.mesh.visible = true;
-  p.move = null; p.moveCd = 0; p.air = false; p.ladderCd = p.kickT = 0;
+  p.move = null; p.moveCd = 0; p.air = false; p.ladderCd = p.kickT = 0; p.fx = {};   // powers end when you get splatted
   p.bot.path = null; p.bot.target = null; p.bot.mission = null; p.bot.cover = null;
   p.crouch = p.crouchT = 0; p.flinch = 0; p.meshYaw = p.yaw;
   if (p.human) { crouchOn[p.hi] = false; scopeOn[p.hi] = false; p.zoom = 0; } p.burstLeft = 0; // stand up + unscope after respawning
@@ -2933,13 +2946,15 @@ function buildViews() {
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
       <div class="kills">Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div><div class="myHp"><i></i><span></span></div><div class="dmg"></div>' : ''}
       <div class="taskbar">${h.slots.map((it, k) => `<div class="slot ${it ? '' : 'empty'} ${it && it.nade ? 'nade' : ''}"><span class="key">${duo && i === 1 ? '7890'[k] : k + 1}</span>${it ? `<img src="${itemPicture(it.id, h.team)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
+      <div class="snackbar">${h.snacks.map((sn, k) => `<div class="slot snackSlot ${sn ? '' : 'empty'}"><span class="key">${duo && i === 1 ? 'NM'[k] : 'RT'[k]}</span>${sn ? `<img src="${snackPicture(sn.id)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
+      <div class="fxRow"></div><div class="fxTint"></div><div class="snackToast"></div>
       <div class="hint hidden"></div><div class="flagNote hidden"></div>
       <div class="out"><img src="${splatImg[1 - h.team]}"><div class="outText"><b>SPLAT!</b><span></span></div></div>`;
     viewsEl.appendChild(v);
     views.push({
       el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'), crit: v.querySelector('.crit'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
-      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.slot')], lives: v.querySelector('.lives'), myHp: v.querySelector('.myHp i'), myHpTxt: v.querySelector('.myHp span'), dmg: v.querySelector('.dmg'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
+      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.taskbar .slot')], snackEls: [...v.querySelectorAll('.snackSlot')], fxRow: v.querySelector('.fxRow'), fxTint: v.querySelector('.fxTint'), toast: v.querySelector('.snackToast'), lives: v.querySelector('.lives'), myHp: v.querySelector('.myHp i'), myHpTxt: v.querySelector('.myHp span'), dmg: v.querySelector('.dmg'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
     });
   });
 }
@@ -3055,6 +3070,7 @@ function shootGun(p) {
     const y = p.yaw + off + rand(-sp, sp), pt = p.pitch + (g.scatter ? rand(-g.fan, g.fan) * 0.6 : 0) + rand(-sp, sp);
     fire(p, -Math.sin(y) * Math.cos(pt), Math.sin(pt), -Math.cos(y) * Math.cos(pt), k > 0, g.dual ? hand : 0);
   }
+  if (fxOn(p, 'popcorn')) for (const o of [-0.06, 0.06]) { const y = p.yaw + o + rand(-sp, sp), pt = p.pitch + rand(-sp, sp); fire(p, -Math.sin(y) * Math.cos(pt), Math.sin(pt), -Math.cos(y) * Math.cos(pt), true); }   // Popcorn Burst
 }
 function pullTrigger(p) { shootGun(p); if (p.gun.burst) { p.burstLeft = p.gun.burst - 1; p.burstT = p.gun.gap; } }
 // Heat Seeker X lock-on: pick the enemy on your screen closest to your crosshair (walls block it)
@@ -3064,7 +3080,7 @@ function findLock(p, ox, oy, oz, dx, dy, dz) {
   c.updateMatrixWorld(); _frus.setFromProjectionMatrix(_fm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
   let best = null, bestCos = -2;
   for (const pl of players) {
-    if (!pl.alive || pl.team === p.team || pl.protect > 0) continue;
+    if (!pl.alive || pl.team === p.team || safe(pl) || fxOn(pl, 'invis')) continue;
     const ty = pl.pos.y + 1.15 - 0.5 * (pl.crouch || 0);
     _lockS.center.set(pl.pos.x, ty, pl.pos.z);
     if (!_frus.intersectsSphere(_lockS)) continue;                     // not on your screen
@@ -3082,7 +3098,8 @@ function findLock(p, ox, oy, oz, dx, dy, dz) {
   return best;
 }
 function fire(p, dx, dy, dz, extra = false, hand = 0) {
-  const g = p.gun || GUNS[0], speed = g.speed;
+  const g = p.gun || GUNS[0], hot = fxOn(p, 'hot'), speed = g.speed * (hot ? 1.6 : 1);   // Hot Sauce: fast + straight
+  const bigB = (g.big || 0) + (fxOn(p, 'bigball') ? 0.3 : 0), dropB = hot ? 0 : g.drop ?? 1, glowB = g.glow || hot;
   let len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
   const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 * (1 - (p.zoom || 0)) : 1.35); // scoped: shoots exactly at the dot
   const lock = g.lock && p.human ? findLock(p, p.pos.x, oy, p.pos.z, dx, dy, dz) : null;
@@ -3091,13 +3108,13 @@ function fire(p, dx, dy, dz, extra = false, hand = 0) {
     len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
   }
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
-  m.material = (g.glow ? glowBallMats : ballMats)[p.team]; m.visible = true; m.scale.setScalar(1 + (g.big || 0) * 4);
-  const b = { mesh: m, owner: p, team: p.team, life: g.life || 2.5, speed, drop: g.drop ?? 1, big: g.big || 0, seek: g.seek || 0, target: lock, lockX: lock ? lock.pos.x : 0, lockZ: lock ? lock.pos.z : 0,
+  m.material = (glowB ? glowBallMats : ballMats)[p.team]; m.visible = true; m.scale.setScalar(1 + bigB * 4);
+  const b = { mesh: m, owner: p, team: p.team, life: g.life || 2.5, speed, drop: dropB, big: bigB, seek: g.seek || 0, target: lock, lockX: lock ? lock.pos.x : 0, lockZ: lock ? lock.pos.z : 0,
     pos: new THREE.Vector3(p.pos.x + dx * 0.6 + Math.cos(p.yaw) * hand * 0.17, oy + dy * 0.6, p.pos.z + dz * 0.6 - Math.sin(p.yaw) * hand * 0.17),   // dual pistols: out of that hand
     vel: new THREE.Vector3(dx * speed, dy * speed, dz * speed), prev: new THREE.Vector3() };
   m.position.copy(b.pos);
   balls.push(b);
-  p.fireCd = p.human ? g.rate : rand(0.55, 1.0);
+  p.fireCd = p.human ? g.rate * (fxOn(p, 'rapid') ? 0.5 : 1) : rand(0.55, 1.0);   // Rapid Pizza
   p.protect = 0; p.mesh.visible = true;
   if (extra) return;
   if (p.human) { const vg = vmGroups[p.hi];
@@ -3140,6 +3157,11 @@ function splatPlayer(victim, shooter) {
 // Boss fights: you have 100 health per life, so one hit doesn't knock you out
 const BOSS_DMG = { ball: 8, blast: 30, stomp: 35 }, PLAYER_HP = 100;
 function hitPlayer(victim, shooter, kind) {
+  if (fxOn(victim, 'lucky')) {   // Lucky Apple: this hit doesn't count
+    victim.fx.lucky = 0; victim.flinch = 1; burst(victim.pos.x, victim.pos.y + 1.2, victim.pos.z, victim.team, 12, 3); sfx.ding();
+    const v = views[humans.indexOf(victim)]; if (v && v.toast) { v.toast.textContent = '🍎 Lucky Apple saved you!'; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show'); }
+    return;
+  }
   if (game === 'boss' && victim.human) {
     victim.hp -= BOSS_DMG[kind]; victim.hurtT = 0; victim.flinch = 1;
     const v = views[humans.indexOf(victim)]; if (v && v.dmg) { v.dmg.classList.remove('show'); void v.dmg.offsetWidth; v.dmg.classList.add('show'); }
@@ -3180,6 +3202,67 @@ const GRENADES = [
 ];
 const NADE = Object.fromEntries(GRENADES.map(n => [n.id, n]));
 const isNade = id => !!NADE[id];
+// ---------- SNACKS: eat them in a match for a power-up. fx = which power, dur = how long it lasts (no dur = happens right away), cd = recharge ----------
+const SNACKS = [
+  { id: 's_banana', name: 'Banana Slip', emoji: '🍌', color: '#ffd23a', price: 300, cd: 12, fx: 'banana', desc: 'Slip on the peel: a super-long slide forward. Great for escaping!' },
+  { id: 's_energy', name: 'Energy Drink', emoji: '🥤', color: '#2bd96b', price: 450, cd: 25, dur: 6, fx: 'speed', desc: 'Run 50% faster.' },
+  { id: 's_pudding', name: 'Bouncy Pudding', emoji: '🍮', color: '#ffb347', price: 600, cd: 25, dur: 8, fx: 'bounce', desc: 'Super jumps! Jump way higher with E.' },
+  { id: 's_cookie', name: 'Cooldown Cookie', emoji: '🍪', color: '#c98a4b', price: 800, cd: 40, fx: 'cookie', desc: 'All your grenades are ready again, right now.' },
+  { id: 's_soda', name: 'Tiny Soda', emoji: '🧃', color: '#46b8ff', price: 1000, cd: 30, dur: 8, fx: 'tiny', desc: 'Shrink down! Way harder to hit.' },
+  { id: 's_choc', name: 'Big Ball Bar', emoji: '🍫', color: '#8a5a2b', price: 1200, cd: 30, dur: 8, fx: 'bigball', desc: 'Your paintballs turn giant.' },
+  { id: 's_gummy', name: 'Shield Gummy', emoji: '🍬', color: '#ffd84a', price: 1400, cd: 30, dur: 3, fx: 'shield', desc: 'Invincible! Paint just bounces off you.' },
+  { id: 's_apple', name: 'Lucky Apple', emoji: '🍎', color: '#ff4d4d', price: 1600, cd: 40, dur: 20, fx: 'lucky', desc: 'The next hit that would splat you does nothing.' },
+  { id: 's_icepop', name: 'Ice Pop', emoji: '🍧', color: '#bfe6ff', price: 1800, cd: 30, fx: 'freeze', desc: 'Brain freeze! Every enemy within 10 m slows way down.' },
+  { id: 's_hot', name: 'Hot Sauce', emoji: '🌶️', color: '#ff5a1f', price: 2000, cd: 30, dur: 8, fx: 'hot', desc: 'Your balls fly super fast and dead straight.' },
+  { id: 's_pizza', name: 'Rapid Pizza', emoji: '🍕', color: '#ff8a1f', price: 2200, cd: 35, dur: 6, fx: 'rapid', desc: 'Shoot twice as fast.' },
+  { id: 's_popcorn', name: 'Popcorn Burst', emoji: '🍿', color: '#fff1b8', price: 2400, cd: 35, dur: 6, fx: 'popcorn', desc: 'Every shot pops out 3 balls.' },
+  { id: 's_carrot', name: 'Night-Vision Carrot', emoji: '🥕', color: '#4dff88', price: 2600, cd: 30, dur: 10, fx: 'night', desc: 'Night vision: see enemies glow, even through leaves and bushes.' },
+  { id: 's_donut', name: 'Radar Donut', emoji: '🍩', color: '#ff5fb3', price: 2800, cd: 30, dur: 4, fx: 'radar', desc: 'See every enemy on the map through walls.' },
+  { id: 's_ghost', name: 'Ghost Pepper', emoji: '👻', color: '#b37cff', price: 3000, cd: 35, dur: 5, fx: 'invis', desc: 'Turn invisible! Bots can\'t see you.' },
+];
+const SNACK = Object.fromEntries(SNACKS.map(n => [n.id, n]));
+const isSnack = id => !!SNACK[id];
+const snackCooldown = (p, sn) => p.admin ? ADMIN_CD : sn.cd;
+const fxOn = (p, k) => !!(p.fx && p.fx[k] > 0);
+const safe = p => p.protect > 0 || fxOn(p, 'shield');   // can't be splatted right now
+function snackPicture(id) {
+  const key = 'snack' + id; if (PIC_CACHE[key]) return PIC_CACHE[key];
+  const sn = SNACK[id], c = makeCanvas(320, 180, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, 170); gr.addColorStop(0, sn.color); gr.addColorStop(1, '#1b2232'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.font = '118px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sn.emoji, w / 2, h / 2 + 8);
+  });
+  return (PIC_CACHE[key] = c.toDataURL());
+}
+function eatSnack(p, k) {
+  const sn = p && p.snacks && p.snacks[k]; if (!sn || !p.alive || state !== 'playing') return;
+  if (p.snackCd[sn.id] > 0) { sfx.beep(false); return; }
+  p.snackCd[sn.id] = snackCooldown(p, sn);
+  if (sn.dur) p.fx[sn.fx] = sn.dur;
+  if (sn.fx === 'banana') { p.move = null; p.moveCd = 0; startMove(p, 1, 0); if (p.move) p.move.dur = 1.05; }
+  if (sn.fx === 'cookie') { p.nadeCd = {}; p.moveCd = 0; }
+  if (sn.fx === 'freeze') for (const e of players) if (e.alive && e.team !== p.team && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 10) { e.slowT = 4; burst(e.pos.x, e.pos.y + 1.2, e.pos.z, p.team, 10, 2.5, iceMat); }
+  sfx.eat();
+  const v = views[humans.indexOf(p)];
+  if (v && v.toast) { v.toast.textContent = `${sn.emoji} ${sn.name}!${sn.dur ? ` ${sn.dur} s` : ''}`; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show'); }
+}
+// little floating markers over enemies (radar = through walls, night vision = glowing)
+const MARK_TEX = new THREE.CanvasTexture(makeCanvas(64, 64, (g, w) => {
+  const gr = g.createRadialGradient(w / 2, w / 2, 2, w / 2, w / 2, 30); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, w); }));
+const markMats = { radar: new THREE.SpriteMaterial({ map: MARK_TEX, color: 0xff3b3b, depthTest: false, transparent: true }),
+  night: new THREE.SpriteMaterial({ map: MARK_TEX, color: 0x5cff7f, transparent: true, opacity: 0.95, depthWrite: false }) };
+const MARKS = [[], []];
+function updateMarks(h) {
+  const list = MARKS[h.hi], radar = h.alive && fxOn(h, 'radar'), night = h.alive && fxOn(h, 'night'); let n = 0;
+  if (radar || night) for (const e of players) {
+    if (e.team === h.team || !e.alive) continue;
+    if (!radar && Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) > 50) continue;
+    let sp = list[n]; if (!sp) { sp = new THREE.Sprite(markMats.radar); sp.layers.set(3 + h.hi); sp.renderOrder = 999; scene.add(sp); list.push(sp); }
+    sp.material = radar ? markMats.radar : markMats.night; sp.visible = true;
+    sp.position.set(e.pos.x, (e.visY || 0) + (radar ? 2.5 : 1.2), e.pos.z); sp.scale.setScalar(radar ? 0.8 : 2.8); n++;
+  }
+  for (let k = n; k < list.length; k++) list[k].visible = false;
+}
 const NADE_R = 0.085, NADE_G = 14;
 
 // ---- what each grenade looks like ----
@@ -3410,7 +3493,7 @@ function explode(owner, x, y, z, R, n) {
     const top = pl.pos.y + moveAmount(pl).hitH, cy = clamp(y, pl.pos.y + 0.3, top - 0.3);
     const d = Math.hypot(pl.pos.x - x, cy - y, pl.pos.z - z);
     if (d < R && losClear(x, y + 0.15, z, pl.pos.x, cy, pl.pos.z)) {
-      if (pl.protect > 0) { pl.flinch = 1; burst(pl.pos.x, pl.pos.y + 1.2, pl.pos.z, team, 5, 2); }
+      if (safe(pl)) { pl.flinch = 1; burst(pl.pos.x, pl.pos.y + 1.2, pl.pos.z, team, 5, 2); }
       else hitPlayer(pl, owner, 'blast');
     } else if (n.frost && d < R * 2.2) { pl.slowT = 3; burst(pl.pos.x, pl.pos.y + 1.2, pl.pos.z, team, 8, 2, iceMat); }
   }
@@ -3668,7 +3751,7 @@ function updateBoss(dt) {
     for (const p of players) {
       if (!p.alive || p.team === B.team || u.hit.has(p)) continue;
       const d = Math.hypot(p.pos.x - bossRing.position.x, p.pos.z - bossRing.position.z);
-      if (Math.abs(d - u.R) < 0.6) { u.hit.add(p); if (!p.move && p.pos.y < 0.6 && p.protect <= 0) hitPlayer(p, B, 'stomp'); }
+      if (Math.abs(d - u.R) < 0.6) { u.hit.add(p); if (!p.move && p.pos.y < 0.6 && !safe(p)) hitPlayer(p, B, 'stomp'); }
     }
     if (u.R > 38) { scene.remove(bossRing); bossRing.geometry.dispose(); bossRing = null; }
   }
@@ -3711,7 +3794,7 @@ function steerBall(b, dt) {
   if (!t || !t.alive) {
     b.target = null; let best = 0.7; _sdir.copy(b.vel).normalize();
     for (const pl of players) {
-      if (!pl.alive || pl.team === b.team || pl.protect > 0) continue;
+      if (!pl.alive || pl.team === b.team || safe(pl) || fxOn(pl, 'invis')) continue;
       _seek.set(pl.pos.x - b.pos.x, pl.pos.y + 1.2 - b.pos.y, pl.pos.z - b.pos.z);
       const d = _seek.length(); if (d > 80) continue;
       const c = _seek.dot(_sdir) / d - d * 0.002;    // prefer enemies straight ahead and close
@@ -3755,9 +3838,9 @@ function updateBalls(dt) {
       for (const pl of players) {
         if (!pl.alive || pl.team === b.team) continue;
         const dx = p.x - pl.pos.x, dz = p.z - pl.pos.z;
-        const hr = HIT_RADIUS + b.big;
+        const hr = HIT_RADIUS * (fxOn(pl, 'tiny') ? 0.6 : 1) + b.big;
         if (dx * dx + dz * dz < hr * hr && p.y > pl.pos.y - b.big && p.y < pl.pos.y + moveAmount(pl).hitH - 0.6 * (pl.crouch || 0) + b.big) {
-          if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); pl.flinch = 1; }
+          if (safe(pl)) { burst(p.x, p.y, p.z, b.team, 5, 2); pl.flinch = 1; }
           else hitPlayer(pl, b.owner, 'ball');
           dead = true; break;
         }
@@ -3879,7 +3962,11 @@ function cycleSlot(p, dir) {
 const slideReq = [false, false], jumpReq = [false, false];
 const crouchOn = [false, false]; // crouch switched on for P1 / P2
 // How much a player is leaning/spinning/dropping right now (used by the body, camera and hitbox)
-function moveAmount(p) {
+function moveAmount(p) {   // (Tiny Soda: everything is smaller)
+  const m = moveAmount0(p);
+  return fxOn(p, 'tiny') ? { ...m, eye: m.eye * 0.62, hitH: m.hitH * 0.6 } : m;
+}
+function moveAmount0(p) {
   const m = p.move;
   const dip = 0.12 * Math.sin(Math.PI * (p.landDip || 0));   // knees bend a little when you land
   if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE - 0.62 * (p.crouch || 0) - dip, tilt: 0, hitH: 2.25 };
@@ -4032,14 +4119,14 @@ function botThink(p, dt) {
     b.think = rand(0.2, 0.35);
     let best = null, bd = 1e9;
     for (const e of players) {
-      if (e.team === p.team || !e.alive) continue;
+      if (e.team === p.team || !e.alive || fxOn(e, 'invis')) continue;   // Ghost Pepper: bots can't see you
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
       if (d < (b.rush ? 22 : 46) && d < bd && losClear(p.pos.x, p.pos.y + 1.5, p.pos.z, e.pos.x, e.pos.y + (e.pos.y > 1 ? 1.85 : 1.6) - 0.65 * (e.crouch || 0), e.pos.z)) { best = e; bd = d; }
     }
     if (best !== b.target) { if (best) b.react = b.role === 'defend' && game === 'ctf' ? rand(0.7, 1.1) : rand(0.35, 0.75); b.target = best; }
     b.ctfTick = true;
   }
-  if (b.target && !b.target.alive) b.target = null;
+  if (b.target && (!b.target.alive || fxOn(b.target, 'invis'))) b.target = null;
   if (game === 'ctf' && b.ctfTick) { // (once per think) update the flag plan
     b.ctfTick = false;
     const g = ctfGoal(p); b.rush = g.rush;
@@ -4164,11 +4251,13 @@ function updatePlayer(p, dt, frozen) {
     p.mesh.visible = p.protect <= 0 || Math.floor(p.protect * 10) % 2 === 0;
   }
   p.fireCd -= dt;
+  if (p.fx) for (const k in p.fx) if (p.fx[k] > 0) p.fx[k] -= dt;   // snack powers wear off
   p.flinch = Math.max(0, (p.flinch || 0) - dt * 4);
   p.crouch = (p.crouch || 0) + ((p.crouchT || 0) - (p.crouch || 0)) * Math.min(1, dt * 8);
   const inp = p.human ? humanInput(p, dt, frozen) : (frozen ? { mx: 0, mz: 0, fire: false, speed: 0 } : botThink(p, dt));
   p.moveCd -= dt;
   if (p.slowT > 0) { p.slowT -= dt; inp.speed *= 0.45; } // frozen by a Frost Bomb
+  if (fxOn(p, 'speed') && !inp.snap) inp.speed *= 1.5;   // Energy Drink
   if (p.carrying && !inp.snap) inp.speed *= CARRY_BOOST;
   if (inp.jumpOff) {   // pushed off a ladder: fly backwards, and don't grab it again right away
     p.vel.set(inp.jumpOff.dx * 5.5, 0, inp.jumpOff.dz * 5.5); p.vy = 4.5; p.air = true; p.climbing = false;
@@ -4197,7 +4286,7 @@ function updatePlayer(p, dt, frozen) {
   }
   // walk up stairs / stand on the tower, or fall if there's nothing under you
   const fl = floorAt(p.pos.x, p.pos.z, p.pos.y);
-  if (inp.jump) { p.air = true; p.vy = JUMP_SPEED; sfx.jump(); }
+  if (inp.jump) { p.air = true; p.vy = JUMP_SPEED * (fxOn(p, 'bounce') ? 1.65 : 1); sfx.jump(); }   // Bouncy Pudding = super jump
   const lad = p.ladderCd > 0 ? null : ladderAt(p);
   let toward = lad ? -(inp.mz * lad.dir) : 0; // moving toward the tree = climb up
   if (lad && !p.human) toward = p.bot.mission && p.bot.mission.phase === 'climb' ? 1 : -1; // bots only go up when they mean to
@@ -4236,6 +4325,14 @@ function updatePlayer(p, dt, frozen) {
   animateCharacter(p, dt);
   const pv = p.mesh.userData.pivot, mv = moveAmount(p);
   pv.rotation.x = mv.lean; pv.rotation.z = mv.spin; pv.position.y = 0.9 - mv.drop;
+  // snack looks: tiny, invisible, shield bubble
+  p.mesh.scale.setScalar(fxOn(p, 'tiny') ? 0.6 : 1);
+  if (fxOn(p, 'invis')) { p.mesh.visible = false; p.wasInvis = true; } else if (p.wasInvis) { p.wasInvis = false; p.mesh.visible = true; }
+  if (fxOn(p, 'shield') && !p.bubble) {
+    p.bubble = new THREE.Mesh(gunGeo('bubble', () => new THREE.SphereGeometry(1.15, 24, 16)), gunMat('bubble' + p.team, () => new THREE.MeshBasicMaterial({ color: TEAMS[p.team].color, transparent: true, opacity: 0.22, depthWrite: false })));
+    p.bubble.position.y = 1.05; p.bubble.layers.set(p.human ? 1 + p.hi : 0); p.mesh.add(p.bubble);
+  }
+  if (p.bubble) p.bubble.visible = fxOn(p, 'shield');
   // little dust trail while sliding
   if (p.move && p.move.type === 'slide' && Math.random() < dt * 25) burst(p.pos.x, p.pos.y + 0.1, p.pos.z, p.team, 1, 1.2, dustMat);
 }
@@ -4351,6 +4448,10 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyC') slideReq[0] = true;
     if (e.code === 'KeyE') jumpReq[0] = true;
     if (e.code === 'KeyY' && settings.mode !== 'solo') jumpReq[1] = true;
+    if (e.code === 'KeyR') eatSnack(humans[0], 0);   // snacks: R / T (P2: N / M)
+    if (e.code === 'KeyT') eatSnack(humans[0], 1);
+    if (settings.mode !== 'solo' && e.code === 'KeyN') eatSnack(humans[1], 0);
+    if (settings.mode !== 'solo' && e.code === 'KeyM') eatSnack(humans[1], 1);
     if (e.code === 'KeyQ') crouchOn[0] = !crouchOn[0];
     if (e.code === 'KeyU' && settings.mode !== 'solo') crouchOn[1] = !crouchOn[1];
     if (e.code === 'KeyO') slideReq[1] = true;
@@ -4427,9 +4528,9 @@ function renderControls() {
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
   $('controls').innerHTML = settings.mode === 'solo'
     ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
-       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (tap on/off) &nbsp; <span class="who">Scope</span> Right-click &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Jump / hurdle</span> ${k('E')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · Right-click scope · ${k('Q')} crouch · ${k('C')} slide/roll · ${k('E')} jump/hurdle</div>
-       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('U')} crouch · ${k('O')} slide/roll · ${k('Y')} jump/hurdle</div>
+       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (tap on/off) &nbsp; <span class="who">Scope</span> Right-click &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Jump / hurdle</span> ${k('E')} &nbsp; <span class="who">Snacks</span> ${k('R')} ${k('T')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · Right-click scope · ${k('Q')} crouch · ${k('C')} slide/roll · ${k('E')} jump/hurdle · ${k('R T')} snacks</div>
+       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('U')} crouch · ${k('O')} slide/roll · ${k('Y')} jump/hurdle · ${k('N M')} snacks</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
 // Outfit picker screen
@@ -4471,9 +4572,9 @@ function gunSpecial(g) {
   if (g.zoom <= 12) return '🔭 Huge zoom';
   return '';
 }
-const itemPicture = (id, team) => isNade(id) ? nadePicture(id, team) : gunPicture(id, team);
-const itemName = id => (GUN[id] || NADE[id]).name;
-let shopSlot = 0, shopCat = 'gun';
+const itemPicture = (id, team) => isSnack(id) ? snackPicture(id) : isNade(id) ? nadePicture(id, team) : gunPicture(id, team);
+const itemName = id => (GUN[id] || NADE[id] || SNACK[id]).name;
+let shopSlot = 0, shopCat = 'gun', snackSlot = 0;
 function refreshGunButtons() {   // the Loadout row in the menu: little pictures of your taskbar
   const duo = settings.mode === 'duo';
   [0, 1].forEach(i => {
@@ -4490,6 +4591,8 @@ function renderShop() {
   $('shopTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.p === i));
   $('catTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === shopCat));
   $('shopPts').innerHTML = `${settings.mode === 'duo' ? `<small>P${i + 1}</small>` : ''}⭐ ${pts.toLocaleString()}`;
+  $('loadTitle').innerHTML = shopCat === 'snack' ? `YOUR SNACK BAG <span>pick R or T, then pick a snack to bring</span>` : `YOUR TASKBAR <span>pick a slot, then pick what goes in it</span>`;
+  if (shopCat === 'snack') return renderSnackShop(i, a, pts);
   // the taskbar: pick a slot, then pick what goes in it
   $('loadBar').innerHTML = a.slots.map((id, k) => {
     if (k === 3 && !hasSlot4(a)) return `<button class="ldSlot locked ${pts >= SLOT4_PRICE ? 'can' : ''}" data-k="3"><span class="ldKey">4</span><span class="ldLock">🔒</span><span class="ldName">Unlock slot 4</span><span class="ldPrice">⭐ ${SLOT4_PRICE.toLocaleString()}</span></button>`;
@@ -4516,6 +4619,20 @@ function renderShop() {
       ${stats}<div class="sp">${sp}</div>${act}</button>`;
   }).join('');
 }
+function renderSnackShop(i, a, pts) {
+  const keys = settings.mode === 'duo' && i === 1 ? 'NM' : 'RT';
+  $('loadBar').innerHTML = a.snacks.map((id, k) => `<button class="ldSlot ${k === snackSlot ? 'on' : ''} ${id ? '' : 'empty'}" data-s="${k}"><span class="ldKey">${keys[k]}</span>
+    ${id ? `<img src="${snackPicture(id)}" alt=""><span class="ldName">${SNACK[id].name}</span><span class="ldX" data-x="${k}" title="Take it out">✕</span>` : `<span class="ldName">Empty</span>`}</button>`).join('');
+  $('shopGrid').innerHTML = SNACKS.map(sn => {
+    const owned = owns(a, sn.id), at = a.snacks.indexOf(sn.id), cd = isAdmin(a) ? ADMIN_CD : sn.cd;
+    const act = !owned ? (pts >= sn.price ? `<div class="act buy">BUY ⭐ ${sn.price.toLocaleString()}</div>` : `<div class="act need">⭐ ${sn.price.toLocaleString()} · need ${(sn.price - pts).toLocaleString()} more</div>`)
+      : at === snackSlot ? `<div class="act equipped">✔ ON ${keys[at]}</div>` : at >= 0 ? `<div class="act equip">ON ${keys[at]} · MOVE TO ${keys[snackSlot]}</div>` : `<div class="act equip">BRING IT ON ${keys[snackSlot]}</div>`;
+    const stats = statBar('Lasts', sn.dur ? Math.min(1, sn.dur / 12) : 0.06) + statBar('Recharge', 1.1 - cd / 45);
+    return `<button class="gunCard ${at >= 0 ? 'on' : ''} ${owned || pts >= sn.price ? '' : 'locked'}" data-g="${sn.id}">
+      <img src="${snackPicture(sn.id)}" alt=""><div class="gn">${sn.name}</div><div class="gd">${sn.desc}</div>
+      ${stats}<div class="sp">${sn.dur ? `⏱ lasts ${sn.dur} s` : '⚡ happens right away'} · 🔁 ${cd} s recharge</div>${act}</button>`;
+  }).join('');
+}
 function openShop(i) { shopPlayer = i; initAudio(); sfx.beep(false); $('menu').classList.add('hidden'); $('shop').classList.remove('hidden'); renderShop(); $('shop').scrollTop = 0; }
 function closeShop() { $('shop').classList.add('hidden'); $('menu').classList.remove('hidden'); refreshGunButtons(); renderPoints(); }
 $('gunBtn0').onclick = () => openShop(0);
@@ -4525,6 +4642,7 @@ $('shopTabs').addEventListener('click', e => { const b = e.target.closest('butto
 $('catTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { shopCat = b.dataset.c; sfx.beep(false); renderShop(); } });
 $('loadBar').addEventListener('click', e => {
   const i = shopPlayer, a = armory(i), x = e.target.closest('.ldX'), b = e.target.closest('.ldSlot'); if (!b) return;
+  if (shopCat === 'snack') { const k = +b.dataset.s; if (x) a.snacks[k] = null; else snackSlot = k; saveArmory(i, a); sfx.beep(false); renderShop(); return; }
   const k = +b.dataset.k;
   if (x) { a.slots[k] = null; saveArmory(i, a); sfx.beep(false); renderShop(); return; }
   if (k === 3 && !hasSlot4(a)) {   // buy the 4th slot
@@ -4535,11 +4653,16 @@ $('loadBar').addEventListener('click', e => {
 });
 $('shopGrid').addEventListener('click', e => {
   const c = e.target.closest('.gunCard'); if (!c) return;
-  const i = shopPlayer, a = armory(i), id = c.dataset.g, g = GUN[id] || NADE[id];
+  const i = shopPlayer, a = armory(i), id = c.dataset.g, g = GUN[id] || NADE[id] || SNACK[id];
   if (!owns(a, id)) {
     const pts = getPoints(i); if (pts < g.price) { sfx.beep(false); return; }
     savePoints(i, pts - g.price); a.owned.push(id); sfx.ding();   // bought it!
   } else sfx.beep(false);
+  if (isSnack(id)) {   // snacks go in the snack bag (R / T)
+    const was = a.snacks.indexOf(id), old = a.snacks[snackSlot];
+    if (was !== snackSlot) { if (was >= 0) a.snacks[was] = old; a.snacks[snackSlot] = id; }
+    saveArmory(i, a); renderShop(); return;
+  }
   const was = a.slots.indexOf(id), old = a.slots[shopSlot];   // put it in the picked slot (swap if it was in another one)
   if (was !== shopSlot) { if (was >= 0) a.slots[was] = old; a.slots[shopSlot] = id; }
   a.equipped = equippedGunFrom(a); saveArmory(i, a); renderShop();
@@ -4553,7 +4676,7 @@ function closeAdmin() { $('adminBox').classList.add('hidden'); }
 function tryAdmin() {
   const msg = $('adminMsg'), card = $('adminBox').querySelector('.adminCard');
   if ($('adminInput').value.trim() === ADMIN_CODE) {
-    [0, 1].forEach(i => { const a = armory(i); a.owned = [...GUNS, ...GRENADES].map(g => g.id); a.slot4 = true; a.admin = true; saveArmory(i, a); });
+    [0, 1].forEach(i => { const a = armory(i); a.owned = [...GUNS, ...GRENADES, ...SNACKS].map(g => g.id); a.slot4 = true; a.admin = true; saveArmory(i, a); });
     msg.className = 'adminMsg good'; msg.textContent = '✔ Code accepted! Everything unlocked + 3-second grenade cooldowns!'; sfx.ding(); setTimeout(() => sfx.ding(), 180);
     setTimeout(() => { closeAdmin(); refreshGunButtons(); }, 1300);
   } else {
@@ -4622,6 +4745,18 @@ function update(dt) {
       if (it && it.nade) { const c = Math.max(0, h.nadeCd[it.id] || 0); el.style.setProperty('--cd', (c / nadeCooldown(h, it.nade)).toFixed(3));
         const txt = c > 0 ? String(Math.ceil(c)) : ''; if (el._t !== txt) { el._t = txt; el.querySelector('.cdt').textContent = txt; if (!txt && el._was) sfx.beep(true); el._was = !!txt; } }
     });
+    for (const k in h.snackCd) if (state === 'playing') h.snackCd[k] -= dt;
+    if (v.snackEls) h.snacks.forEach((sn, k) => {
+      if (!sn) return; const el = v.snackEls[k], c = Math.max(0, h.snackCd[sn.id] || 0); el.style.setProperty('--cd', (c / snackCooldown(h, sn)).toFixed(3));
+      const txt = c > 0 ? String(Math.ceil(c)) : ''; if (el._t !== txt) { el._t = txt; el.querySelector('.cdt').textContent = txt; }
+    });
+    if (v.fxRow) {   // which powers are on right now + a screen tint
+      const on = h.alive ? SNACKS.filter(sn => sn.dur && fxOn(h, sn.fx)) : [];
+      const html = on.map(sn => `<span>${sn.emoji} ${Math.ceil(h.fx[sn.fx])}</span>`).join(''); if (v.fxRow._h !== html) { v.fxRow._h = html; v.fxRow.innerHTML = html; }
+      const tint = !h.alive ? '' : fxOn(h, 'night') ? 'background: rgba(40,255,90,.2); box-shadow: inset 0 0 160px rgba(0,50,0,.75)' : fxOn(h, 'shield') ? 'box-shadow: inset 0 0 70px rgba(255,215,64,.75)'
+        : fxOn(h, 'invis') ? 'background: rgba(150,120,255,.12); box-shadow: inset 0 0 90px rgba(120,80,255,.45)' : fxOn(h, 'radar') ? 'box-shadow: inset 0 0 70px rgba(255,60,60,.5)' : '';
+      if (v.fxTint._s !== tint) { v.fxTint._s = tint; v.fxTint.style.cssText = tint; }
+    }
     if (v.hitT > 0) { v.hitT -= dt; if (v.hitT <= 0) v.hit.classList.remove('show'); }
     if (v.myHp) {   // boss fight health: heals slowly if you stay out of trouble for 4 seconds
       h.hurtT = (h.hurtT || 0) + dt;
@@ -4694,7 +4829,11 @@ function render() {
     c.aspect = vw / h; c.fov = baseFov + (hu.gun.zoom - baseFov) * (hu.alive ? hu.zoom || 0 : 0); c.updateProjectionMatrix();
     renderer.setViewport(i * vw, 0, vw, h); renderer.setScissor(i * vw, 0, vw, h);
     if (i === 0) renderer.shadowMap.needsUpdate = true; // shadows once per frame
+    updateMarks(hu);
+    const leafOff = hu.alive && fxOn(hu, 'night') ? LEAFY.filter(o => o.visible) : null;   // night vision: see through leaves
+    if (leafOff) leafOff.forEach(o => o.visible = false);
     if (hu.alive && hu.gun.heat && (hu.zoom || 0) > 0.5) renderThermal(c, hu); else renderer.render(scene, c);
+    if (leafOff) leafOff.forEach(o => o.visible = true);
     // draw your own arms + marker on top
     if (hu.alive && vmGroups[hu.hi] && vmGroups[hu.hi].visible) {
       const vc = vmCams[hu.hi]; vc.aspect = vw / h; vc.updateProjectionMatrix();
