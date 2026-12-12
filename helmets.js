@@ -167,22 +167,25 @@
     for (const s of [-1, 1]) add(patchGeo(0.1, -0.1, -0.075, 0.003, FRONT + s * 0.62, 12, 6), std(0x0a0a0b, 0.7));
     for (const s of [-1, 1]) add(patchGeo(0.07, 0.15, 0.13, 0.004, FRONT + s * 0.22, 10, 6), std(0x0a0a0b, 0.6));   // forehead vents
     // ---- peak (the long visor on top) ----
-    const pk = peakMaterial(D.peak(t), t), NU = 40, NV = 14, fwd = new THREE.Vector3(0, 0, -1);
+    const pk = Object.assign(peakMaterial(D.peak(t), t), { roughness: 0.42, specularIntensity: 0.12, clearcoat: 0, envMapIntensity: 0.5 }), NU = 40, NV = 14, fwd = new THREE.Vector3(0, 0, -1);   // satin, so the flat peak doesn't glare white
+    // the peak sticks straight out (a tiny bit down) and its sides sweep back and blend into the helmet
+    const peakBaseY = sv => 0.1 + 0.03 * sv * sv;                 // attaches higher at the sides
     const peakGeo = gridSurface(NU, NV, (u, l, out) => {
-      const s = u * 2 - 1, a = FRONT + s * 0.8;
-      shellPoint(a, Math.acos(clamp(0.088 / RY, -1, 1)), 0.002, v);
-      const dir = v2.set(Math.sin(a), 0, Math.cos(a)).lerp(fwd, 0.55).normalize();
-      const L = 0.125 * (1 - 0.5 * s * s) + 0.02 * (1 - Math.abs(s));
-      out.copy(v).addScaledVector(dir, L * l); out.y += 0.03 * l + 0.025 * l * l;   // tilts up and curls at the tip
+      const s = u * 2 - 1, a = FRONT + s * 1.0;
+      shellPoint(a, Math.acos(clamp(peakBaseY(s) / (RY + 0.002), -1, 1)), 0.002, v);
+      const dir = v2.set(Math.sin(a), 0, Math.cos(a)).lerp(fwd, 0.45).normalize();
+      const L = 0.13 * Math.pow(Math.max(0, 1 - s * s), 0.55);       // longest in the middle, zero at the sides
+      out.copy(v).addScaledVector(dir, L * l); out.y += (-0.05 * L / 0.13 + 0.006 * (1 - s * s)) * l;   // straight, slightly down, arched like the helmet
       return { p: out.clone() };
     });
     add(peakGeo, pk);
     const P = peakGeo.attributes.position, lip = [];
     for (let i = 0; i <= NU; i++) { const k = NV * (NU + 1) + i; lip.push(new THREE.Vector3(P.getX(k), P.getY(k), P.getZ(k))); }
-    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip), 60, 0.004, 6, false), pk);     // thick front edge
-    for (const s of [-1, 1]) { shellPoint(FRONT + s * 0.82, Math.acos(0.09 / RY), 0.004, v);    // peak screws
-      const scr = add(new THREE.CylinderGeometry(0.009, 0.009, 0.008, 14), std(0x9aa0a8, 0.3, 0.9)); scr.position.copy(v);
-      scr.lookAt(C.x + (v.x - C.x) * 2, v.y, C.z + (v.z - C.z) * 2); scr.rotateX(Math.PI / 2); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip), 80, 0.0065, 8, false), pk);     // thick front edge
+    for (const sd of [-1, 1]) {                                        // two screws holding the peak on
+      const k = 3 * (NU + 1) + Math.round((0.5 + sd * 0.3) * NU);
+      const scr = add(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 14), std(0x9aa0a8, 0.3, 0.9));
+      scr.position.set(P.getX(k), P.getY(k) + 0.003, P.getZ(k)); }
     // ---- goggles in the eye opening ----
     const lens = LENS[D.lens](), frameMat = std(D.frame(t), 0.45);
     const band = (inflate, halfA, hh, NU2 = 64, NV2 = 16, keepFn = null) => gridSurface(NU2, NV2, (u, s, out) => {
