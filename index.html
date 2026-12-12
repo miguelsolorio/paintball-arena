@@ -46,6 +46,13 @@
   #hud.boss #scorebar { display: none; }
   .lives { position: absolute; left: 14px; bottom: 56px; font-size: 26px; letter-spacing: 2px; }
   .lives .gone { filter: grayscale(1); opacity: .3; }
+  .myHp { position: absolute; left: 14px; bottom: 96px; width: 200px; height: 18px; border-radius: 9px; background: rgba(10,14,25,.75); border: 2px solid rgba(255,255,255,.3); overflow: hidden; text-align: center; }
+  .myHp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #1f9e4a, #4dff88); transition: width .15s; }
+  .myHp i.low { background: linear-gradient(90deg, #d8333a, #ff8a1f); }
+  .myHp span { position: relative; font-size: 12px; font-weight: 900; line-height: 14px; text-shadow: 0 1px 2px #000; }
+  .dmg { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 120px 40px rgba(255,30,30,.75); }
+  .dmg.show { animation: dmgFlash .45s ease-out; }
+  @keyframes dmgFlash { from { opacity: 1; } to { opacity: 0; } }
   #startBtn.locked { background: #444b5a; color: rgba(255,255,255,.6); box-shadow: none; cursor: not-allowed; font-size: 18px; }
   .ptsBadge.admin { background: linear-gradient(135deg, #b37cff, #6a2bd9); color: #fff; box-shadow: 0 4px 0 #3d1585; font-size: 16px; }
   /* taskbar (in matches) */
@@ -491,6 +498,7 @@ const sfx = {
   swap: () => { noise(0.06, 0.18, 'bandpass', 2500, 1500, 2); tone('square', 520, 640, 0.05, 0.05); },
   clang: v => { tone('square', 180, 90, 0.12, 0.12 * v); noise(0.15, 0.3 * v, 'bandpass', 2600, 900, 2); },
   stompStep: v => { tone('sine', 70, 35, 0.25, 0.5 * v); noise(0.2, 0.35 * v, 'lowpass', 500, 80); },
+  ouch: () => { tone('triangle', 300, 160, 0.12, 0.22); noise(0.1, 0.25, 'lowpass', 1800, 300); },
   whistle: () => { tone('sine', 2100, 2250, 0.25, 0.2); tone('sine', 2100, 2250, 0.7, 0.2, 0.32); },
 };
 function volAt(x, z) {
@@ -2327,7 +2335,7 @@ function setupMatch(cfg) {
     }
   }
   humans = humans.filter(Boolean);
-  if (game === 'boss') { humans[0].lives = BOSS_LIVES; spawnBoss(); }
+  if (game === 'boss') { humans[0].lives = BOSS_LIVES; humans[0].hp = PLAYER_HP; humans[0].hurtT = 99; spawnBoss(); }
   // set up the HUD views
   buildViews();
   humans.forEach(h => buildViewmodel(h.hi, h.team, h.outfit, heldId(h)));
@@ -2353,7 +2361,7 @@ function buildViews() {
         <div class="post t"></div><div class="post b"></div><div class="post l"></div><div class="post r"></div><div class="dot"></div><div class="thermTag">🔥 THERMAL</div></div></div>
       <div class="cross"></div><div class="hitmark">SPLAT! +1</div>
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
-      <div class="kills">Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div>' : ''}
+      <div class="kills">Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div><div class="myHp"><i></i><span></span></div><div class="dmg"></div>' : ''}
       <div class="taskbar">${h.slots.map((it, k) => `<div class="slot ${it ? '' : 'empty'} ${it && it.nade ? 'nade' : ''}"><span class="key">${duo && i === 1 ? '7890'[k] : k + 1}</span>${it ? `<img src="${itemPicture(it.id, h.team)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
       <div class="hint hidden"></div><div class="flagNote hidden"></div>
       <div class="out"><img src="${splatImg[1 - h.team]}"><div class="outText"><b>SPLAT!</b><span></span></div></div>`;
@@ -2361,7 +2369,7 @@ function buildViews() {
     views.push({
       el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
-      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.slot')], lives: v.querySelector('.lives'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
+      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.slot')], lives: v.querySelector('.lives'), myHp: v.querySelector('.myHp i'), myHpTxt: v.querySelector('.myHp span'), dmg: v.querySelector('.dmg'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
     });
   });
 }
@@ -2553,7 +2561,18 @@ function splatPlayer(victim, shooter) {
   updateScoreHUD();
 }
 
+// Boss fights: you have 100 health per life, so one hit doesn't knock you out
+const BOSS_DMG = { ball: 8, blast: 30, stomp: 35 }, PLAYER_HP = 100;
+function hitPlayer(victim, shooter, kind) {
+  if (game === 'boss' && victim.human) {
+    victim.hp -= BOSS_DMG[kind]; victim.hurtT = 0; victim.flinch = 1;
+    const v = views[humans.indexOf(victim)]; if (v && v.dmg) { v.dmg.classList.remove('show'); void v.dmg.offsetWidth; v.dmg.classList.add('show'); }
+    if (victim.hp > 0) { sfx.ouch(); return; }
+  }
+  splatPlayer(victim, shooter);
+}
 function respawn(p) {
+  p.hp = PLAYER_HP;
   placeAt(p, spawnPoint(p.team));
   if (p.human) { const v = views[humans.indexOf(p)]; if (v) v.out.classList.remove('show'); }
 }
@@ -2816,7 +2835,7 @@ function explode(owner, x, y, z, R, n) {
     const d = Math.hypot(pl.pos.x - x, cy - y, pl.pos.z - z);
     if (d < R && losClear(x, y + 0.15, z, pl.pos.x, cy, pl.pos.z)) {
       if (pl.protect > 0) { pl.flinch = 1; burst(pl.pos.x, pl.pos.y + 1.2, pl.pos.z, team, 5, 2); }
-      else splatPlayer(pl, owner);
+      else hitPlayer(pl, owner, 'blast');
     } else if (n.frost && d < R * 2.2) { pl.slowT = 3; burst(pl.pos.x, pl.pos.y + 1.2, pl.pos.z, team, 8, 2, iceMat); }
   }
 }
@@ -2828,7 +2847,7 @@ const BOSS_HP = 5000, BOSS_LIVES = 3, WEEK = 7 * 24 * 3600e3, ADMIN_REWARD = 5 *
 let boss = null, bossRing = null;
 const lsGet = (k, d = 0) => { try { return Number(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-const bossLockLeft = () => Math.max(0, lsGet('paintballBossLast') + WEEK - Date.now());
+const bossLockLeft = () => isAdmin(armory(0)) ? 0 : Math.max(0, lsGet('paintballBossLast') + WEEK - Date.now());   // admins can fight it anytime
 const adminLeft = () => Math.max(0, lsGet('paintballAdminUntil') - Date.now());
 const fmtLeft = ms => { const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
   return d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm}m`; };
@@ -2992,7 +3011,7 @@ function updateBoss(dt) {
     return;
   }
   const tgt = humans[0] && humans[0].alive ? humans[0] : null;
-  const rage = B.hp < BOSS_HP * 0.5 ? (B.hp < BOSS_HP * 0.25 ? 1.7 : 1.35) : 1;
+  const rage = B.hp < BOSS_HP * 0.5 ? (B.hp < BOSS_HP * 0.25 ? 1.45 : 1.25) : 1;
   for (const e of B.eyes) e.material.color.setHex(rage > 1 ? 0xffe14d : 0xff3030);
   // turn to face you
   if (tgt) {
@@ -3028,11 +3047,11 @@ function updateBoss(dt) {
     B.actT += dt;
     if (B.act === 'volley') {   // 3 waves, left-right-left
       const wave = Math.floor(B.actT / 0.4);
-      if (wave !== B.wave && wave < 3 && tgt) { B.wave = wave; bossFire(B.arms[wave % 2], tgt, rage > 1.5 ? 13 : rage > 1 ? 11 : 9, 0.55); }
+      if (wave !== B.wave && wave < 3 && tgt) { B.wave = wave; bossFire(B.arms[wave % 2], tgt, rage > 1.5 ? 9 : rage > 1 ? 8 : 7, 0.55); }
       if (B.actT > 1.3) B.act = null;
     } else if (B.act === 'bomb') {
       const k = Math.floor((B.actT - 0.4) / 0.3);
-      if (B.actT > 0.4 && k !== B.wave && k < (rage > 1 ? 5 : 3) && tgt) { B.wave = k; bossBomb(tgt); }
+      if (B.actT > 0.4 && k !== B.wave && k < (rage > 1 ? 3 : 2) && tgt) { B.wave = k; bossBomb(tgt); }
       if (B.actT > 2) B.act = null;
     } else if (B.act === 'stomp') {   // crouch, jump, SLAM: a ring of paint rolls outward. Roll or slide over it!
       const k = B.actT;
@@ -3046,10 +3065,10 @@ function updateBoss(dt) {
     }
   } else if (tgt && state === 'playing') {
     const d = Math.hypot(tgt.pos.x - B.pos.x, tgt.pos.z - B.pos.z);
-    if (B.cd.minion <= 0) { B.cd.minion = 24; if (B.minions.filter(m => m.alive).length < (rage > 1 ? 4 : 3)) bossMinions(2); }
-    else if (B.cd.stomp <= 0 && d < 26) { B.cd.stomp = 12; B.act = 'stomp'; B.actT = 0; B.slammed = false; announce(`${nameTxt(B)} is about to STOMP. Roll or slide (C) over the shockwave!`); }
-    else if (B.cd.bomb <= 0) { B.cd.bomb = 7; B.act = 'bomb'; B.actT = 0; B.wave = -1; }
-    else if (B.cd.volley <= 0) { B.cd.volley = 3.6; B.act = 'volley'; B.actT = 0; B.wave = -1; }
+    if (B.cd.minion <= 0) { B.cd.minion = 30; if (B.minions.filter(m => m.alive).length < (rage > 1 ? 3 : 2)) bossMinions(2); }
+    else if (B.cd.stomp <= 0 && d < 26) { B.cd.stomp = 15; B.act = 'stomp'; B.actT = 0; B.slammed = false; announce(`${nameTxt(B)} is about to STOMP. Roll or slide (C) over the shockwave!`); }
+    else if (B.cd.bomb <= 0) { B.cd.bomb = 9; B.act = 'bomb'; B.actT = 0; B.wave = -1; }
+    else if (B.cd.volley <= 0) { B.cd.volley = 4.5; B.act = 'volley'; B.actT = 0; B.wave = -1; }
   }
   // the stomp shockwave
   if (bossRing) {
@@ -3059,7 +3078,7 @@ function updateBoss(dt) {
     for (const p of players) {
       if (!p.alive || p.team === B.team || u.hit.has(p)) continue;
       const d = Math.hypot(p.pos.x - bossRing.position.x, p.pos.z - bossRing.position.z);
-      if (Math.abs(d - u.R) < 0.6) { u.hit.add(p); if (!p.move && p.pos.y < 0.6 && p.protect <= 0) splatPlayer(p, B); }
+      if (Math.abs(d - u.R) < 0.6) { u.hit.add(p); if (!p.move && p.pos.y < 0.6 && p.protect <= 0) hitPlayer(p, B, 'stomp'); }
     }
     if (u.R > 38) { scene.remove(bossRing); bossRing.geometry.dispose(); bossRing = null; }
   }
@@ -3082,7 +3101,7 @@ function bossEnd(won) {
   rt.textContent = won ? 'BOSS DEFEATED!' : 'MEGA BOT WINS!';
   rt.style.color = won ? '#ffd84a' : TEAMS[1].css;
   const dealt = BOSS_HP - Math.ceil(boss ? boss.hp : 0);
-  $('finalScore').innerHTML = won ? '👑 You get ADMIN for 5 hours!' : `You knocked off <b>${dealt.toLocaleString()}</b> of ${BOSS_HP.toLocaleString()} HP. Come back in ${fmtLeft(bossLockLeft())}!`;
+  $('finalScore').innerHTML = won ? '👑 You get ADMIN for 5 hours!' : `You knocked off <b>${dealt.toLocaleString()}</b> of ${BOSS_HP.toLocaleString()} HP. ${bossLockLeft() > 0 ? `Come back in ${fmtLeft(bossLockLeft())}!` : 'Try again!'}`;
   if (won) lsSet('paintballAdminUntil', Date.now() + ADMIN_REWARD);
   const kp = h.kills * PTS.kill, before = getPoints(0), after = before + kp; savePoints(0, after);
   $('pointsBox').classList.remove('two');
@@ -3091,7 +3110,7 @@ function bossEnd(won) {
     <div class="ln"><span>💥 ${h.kills} minion splat${h.kills === 1 ? '' : 's'} × ${PTS.kill}</span><b>+${kp}</b></div>
     <div class="ln ${won ? '' : 'off'}"><span>👑 Admin for 5 hours</span><b>${won ? 'UNLOCKED' : '—'}</b></div>
     <div class="tot"><span>TOTAL</span><span>⭐ <span class="n" id="ptsTot0">${before.toLocaleString()}</span></span></div></div>`;
-  $('teamsList').innerHTML = ''; $('againBtn').classList.add('hidden');
+  $('teamsList').innerHTML = ''; $('againBtn').classList.toggle('hidden', bossLockLeft() > 0);   // admins can go again right away
   setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden'); setTimeout(() => countUp($('ptsTot0'), before, after), 450); } }, 1200);
 }
 
@@ -3145,7 +3164,7 @@ function updateBalls(dt) {
         const hr = HIT_RADIUS + b.big;
         if (dx * dx + dz * dz < hr * hr && p.y > pl.pos.y - b.big && p.y < pl.pos.y + moveAmount(pl).hitH - 0.6 * (pl.crouch || 0) + b.big) {
           if (pl.protect > 0) { burst(p.x, p.y, p.z, b.team, 5, 2); pl.flinch = 1; }
-          else splatPlayer(pl, b.owner);
+          else hitPlayer(pl, b.owner, 'ball');
           dead = true; break;
         }
       }
@@ -3568,7 +3587,8 @@ function startMatch() {
   const isBoss = settings.game === 'boss';
   if (isBoss) {   // once a week!
     if (bossLockLeft() > 0) { initAudio(); sfx.beep(false); return; }
-    lsSet('paintballBossLast', Date.now()); renderControls();
+    if (!isAdmin(armory(0))) lsSet('paintballBossLast', Date.now());   // admin fights don't use up your weekly try
+    renderControls();
   }
   initAudio();
   setupMatch(isBoss ? { ...settings, mode: 'solo', size: 1, map: 'arena' } : settings);
@@ -3725,7 +3745,7 @@ function renderControls() {
   $('startBtn').textContent = bossMode ? (lock > 0 ? `🔒 BOSS RETURNS IN ${fmtLeft(lock).toUpperCase()}` : '⚔️ FIGHT THE BOSS!') : 'START!';
   $('startBtn').classList.toggle('locked', bossMode && lock > 0);
   $('rules').innerHTML = bossMode
-    ? `<b>🤖 Boss Fight:</b> take down <b>MEGA BOT</b>, a giant paint robot with <b>5,000 HP</b>. Every paintball = 1 hit, grenades hit harder. It shoots paint waves, throws bombs, calls in backup and STOMPS (roll or slide over the shockwave!). You get <b>3 lives</b>. Win = <b>👑 admin for 5 hours</b>. Only <b>once a week</b>. ${lock > 0 ? `<br>🔒 Next fight in <b>${fmtLeft(lock)}</b>.` : '<br>✅ Ready to fight!'}`
+    ? `<b>🤖 Boss Fight:</b> take down <b>MEGA BOT</b>, a giant paint robot with <b>5,000 HP</b>. Every paintball = 1 hit, grenades hit harder. It shoots paint waves, throws bombs, calls in backup and STOMPS (roll or slide over the shockwave!). You get <b>3 lives</b> with <b>100 health</b> each (you heal if you stay out of trouble). Win = <b>👑 admin for 5 hours</b>. Only <b>once a week</b>. ${isAdmin(armory(0)) ? '<br>👑 You have admin: fight as much as you want!' : lock > 0 ? `<br>🔒 Next fight in <b>${fmtLeft(lock)}</b>.` : '<br>✅ Ready to fight!'}`
     : settings.game === 'ctf'
     ? `<b>🚩 Capture the Flag:</b> run to the other team's base, grab their flag and bring it back to yours. Your own flag has to be home to score. First to <b>${CAPS_TO_WIN}</b> wins! Flag carriers run faster but can't shoot.`
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
@@ -3926,6 +3946,12 @@ function update(dt) {
         const txt = c > 0 ? String(Math.ceil(c)) : ''; if (el._t !== txt) { el._t = txt; el.querySelector('.cdt').textContent = txt; if (!txt && el._was) sfx.beep(true); el._was = !!txt; } }
     });
     if (v.hitT > 0) { v.hitT -= dt; if (v.hitT <= 0) v.hit.classList.remove('show'); }
+    if (v.myHp) {   // boss fight health: heals slowly if you stay out of trouble for 4 seconds
+      h.hurtT = (h.hurtT || 0) + dt;
+      if (h.alive && h.hurtT > 4 && h.hp < PLAYER_HP) h.hp = Math.min(PLAYER_HP, h.hp + 10 * dt);
+      const hp = h.alive ? Math.max(0, h.hp) : 0; v.myHp.style.width = hp + '%'; v.myHp.classList.toggle('low', hp < 35);
+      const t = String(Math.ceil(hp)); if (v.myHpTxt.textContent !== t) v.myHpTxt.textContent = t;
+    }
     if (!h.alive) v.outText.innerHTML = `by <span style="color:${TEAMS[h.killedBy.team].css}">${h.killedBy.name}</span> — back in ${Math.ceil(h.respawnT)}`;
     const z = h.alive ? (h.zoom || 0) : 0;
     v.cross.style.opacity = h.alive ? 1 - z : 0;
