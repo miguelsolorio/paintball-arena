@@ -208,6 +208,10 @@
   .hitmark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -190%); font-family: 'Arial Black', Impact;
     font-size: 26px; color: #ffe14d; text-shadow: 0 2px 0 #000; opacity: 0; transition: opacity .4s; }
   .hitmark.show { opacity: 1; transition: none; }
+  .crit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 120%); font-family: 'Arial Black', Impact; font-size: 20px;
+    color: #ffe14d; text-shadow: 0 0 8px rgba(255,60,30,.9), 0 2px 0 #000; opacity: 0; pointer-events: none; white-space: nowrap; }
+  .crit.show { animation: critPop .5s ease-out; }
+  @keyframes critPop { 0% { opacity: 1; transform: translate(-50%, 120%) scale(1.4); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 60%) scale(1); } }
   .out { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .3s; }
   .out.show { opacity: 1; }
   .out img { position: absolute; left: 50%; top: 50%; width: 110vmin; height: 110vmin; transform: translate(-50%, -50%); opacity: .88; }
@@ -498,6 +502,7 @@ const sfx = {
   swap: () => { noise(0.06, 0.18, 'bandpass', 2500, 1500, 2); tone('square', 520, 640, 0.05, 0.05); },
   clang: v => { tone('square', 180, 90, 0.12, 0.12 * v); noise(0.15, 0.3 * v, 'bandpass', 2600, 900, 2); },
   stompStep: v => { tone('sine', 70, 35, 0.25, 0.5 * v); noise(0.2, 0.35 * v, 'lowpass', 500, 80); },
+  crit: () => { if (performance.now() - (sfx._ct || 0) < 70) return; sfx._ct = performance.now(); tone('square', 1400, 1900, 0.06, 0.08); tone('sine', 2200, 2200, 0.08, 0.1, 0.03); },
   ouch: () => { tone('triangle', 300, 160, 0.12, 0.22); noise(0.1, 0.25, 'lowpass', 1800, 300); },
   whistle: () => { tone('sine', 2100, 2250, 0.25, 0.2); tone('sine', 2100, 2250, 0.7, 0.2, 0.32); },
 };
@@ -2359,7 +2364,7 @@ function buildViews() {
     v.innerHTML = `
       <div class="scope ${h.gun.heat ? 'heat' : ''}"><div class="lens"><div class="thin h"></div><div class="thin v"></div>
         <div class="post t"></div><div class="post b"></div><div class="post l"></div><div class="post r"></div><div class="dot"></div><div class="thermTag">🔥 THERMAL</div></div></div>
-      <div class="cross"></div><div class="hitmark">SPLAT! +1</div>
+      <div class="cross"></div><div class="hitmark">SPLAT! +1</div><div class="crit">WEAK SPOT! ×3</div>
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
       <div class="kills">Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div><div class="myHp"><i></i><span></span></div><div class="dmg"></div>' : ''}
       <div class="taskbar">${h.slots.map((it, k) => `<div class="slot ${it ? '' : 'empty'} ${it && it.nade ? 'nade' : ''}"><span class="key">${duo && i === 1 ? '7890'[k] : k + 1}</span>${it ? `<img src="${itemPicture(it.id, h.team)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
@@ -2367,7 +2372,7 @@ function buildViews() {
       <div class="out"><img src="${splatImg[1 - h.team]}"><div class="outText"><b>SPLAT!</b><span></span></div></div>`;
     viewsEl.appendChild(v);
     views.push({
-      el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'),
+      el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'), crit: v.querySelector('.crit'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
       hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.slot')], lives: v.querySelector('.lives'), myHp: v.querySelector('.myHp i'), myHpTxt: v.querySelector('.myHp span'), dmg: v.querySelector('.dmg'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
     });
@@ -2880,6 +2885,7 @@ function makeBossMesh() {
   for (const s of [-1, 1]) add(body, box(0.25, 1.6, 0.08, 0.04), red, s * 0.85, 1.3, -1.06);
   const core = add(body, cyl(0.42, 0.42, 0.12, 28), glow, 0, 1.35, -1.06, Math.PI / 2);
   add(body, new THREE.TorusGeometry(0.46, 0.06, 8, 28), metal, 0, 1.35, -1.1);
+  add(body, new THREE.TorusGeometry(0.6, 0.035, 8, 32), glow, 0, 1.35, -1.1);   // target ring around the weak spot
   for (const s of [-1, 1]) { // paint tanks on the back
     add(body, cyl(0.38, 0.38, 1.7), glass, s * 0.65, 1.35, 1.15);
     add(body, cyl(0.32, 0.32, 1.2), paint, s * 0.65, 1.15, 1.15);
@@ -2933,6 +2939,19 @@ function bossHit(p, pad = 0) {
   const c = Math.cos(boss.yaw), s = Math.sin(boss.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c, ly = p.y - boss.pos.y;
   return BOSS_BOXES.some(b => lx > b[0] - pad && lx < b[1] + pad && ly > b[2] - pad && ly < b[3] + pad && lz > b[4] - pad && lz < b[5] + pad);
 }
+// WEAK SPOT: the glowing red core in its chest takes 3x damage
+const WEAK_MULT = 3, WEAK_R = 0.6;
+function bossCoreHit(p, r = WEAK_R) {
+  if (!boss || !boss.alive) return false;
+  const dx = p.x - boss.pos.x, dz = p.z - boss.pos.z, c = Math.cos(boss.yaw), s = Math.sin(boss.yaw);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c, ly = p.y - boss.pos.y - (boss.body.position.y + 1.35);
+  return lx * lx + ly * ly + (lz + 1.06) * (lz + 1.06) < r * r;
+}
+function weakSpotFx(owner) {
+  sfx.crit();
+  const v = owner && owner.human ? views[humans.indexOf(owner)] : null;
+  if (v && v.crit) { v.crit.classList.remove('show'); void v.crit.offsetWidth; v.crit.classList.add('show'); }
+}
 function hurtBoss(dmg, x, y, z) {
   if (!boss || !boss.alive || dmg <= 0) return;
   boss.hp = Math.max(0, boss.hp - dmg); boss.flash = Math.min(1, boss.flash + (dmg > 5 ? 1 : 0.35));
@@ -2952,7 +2971,7 @@ function blastDmg(n) {
 function bossBlast(x, y, z, R, n, team) {   // called from every explosion
   if (!boss || !boss.alive || team === boss.team) return;
   const d = Math.max(0, Math.hypot(x - boss.pos.x, z - boss.pos.z) - 1.6), dy = Math.max(0, boss.pos.y - y, y - (boss.pos.y + 7));
-  if (Math.hypot(d, dy) < R) hurtBoss(blastDmg(n), x, y, z);
+  if (Math.hypot(d, dy) < R) { const weak = bossCoreHit({ x, y, z }, 1.3); hurtBoss(blastDmg(n) * (weak ? WEAK_MULT : 1), x, y, z); if (weak) weakSpotFx(humans[0]); }
 }
 function killBoss() {
   boss.alive = false; boss.deadT = 0; boss.act = null;
@@ -3155,7 +3174,10 @@ function updateBalls(dt) {
       const p = b.pos;
       if (p.y <= 0) { addSplat(p.x, 0, p.z, 0, 1, 0, b.team, rand(0.7, 1.2)); sfx.splat(volAt(p.x, p.z) * 0.5); dead = true; break; }
       if (Math.abs(p.x) > AX + 3 || Math.abs(p.z) > AZ + 3) { dead = true; break; }
-      if (boss && b.team !== boss.team && bossHit(p)) { hurtBoss(1, p.x, p.y, p.z); dead = true; break; }   // 1 hit = 1 HP
+      if (boss && b.team !== boss.team) {   // 1 hit = 1 HP, or 3 HP on the weak spot
+        const weak = bossCoreHit(p);
+        if (weak || bossHit(p)) { hurtBoss(weak ? WEAK_MULT : 1, p.x, p.y, p.z); if (weak) weakSpotFx(b.owner); dead = true; break; }
+      }
       const o = insideObstacle(p);
       if (o) { splatOnObstacle(o, b); dead = true; break; }
       for (const pl of players) {
@@ -3745,7 +3767,7 @@ function renderControls() {
   $('startBtn').textContent = bossMode ? (lock > 0 ? `🔒 BOSS RETURNS IN ${fmtLeft(lock).toUpperCase()}` : '⚔️ FIGHT THE BOSS!') : 'START!';
   $('startBtn').classList.toggle('locked', bossMode && lock > 0);
   $('rules').innerHTML = bossMode
-    ? `<b>🤖 Boss Fight:</b> take down <b>MEGA BOT</b>, a giant paint robot with <b>5,000 HP</b>. Every paintball = 1 hit, grenades hit harder. It shoots paint waves, throws bombs, calls in backup and STOMPS (roll or slide over the shockwave!). You get <b>3 lives</b> with <b>100 health</b> each (you heal if you stay out of trouble). Win = <b>👑 admin for 5 hours</b>. Only <b>once a week</b>. ${isAdmin(armory(0)) ? '<br>👑 You have admin: fight as much as you want!' : lock > 0 ? `<br>🔒 Next fight in <b>${fmtLeft(lock)}</b>.` : '<br>✅ Ready to fight!'}`
+    ? `<b>🤖 Boss Fight:</b> take down <b>MEGA BOT</b>, a giant paint robot with <b>5,000 HP</b>. Every paintball = 1 hit, grenades hit harder. Hit the <b>glowing red core</b> in its chest for <b>3× damage</b>! It shoots paint waves, throws bombs, calls in backup and STOMPS (roll or slide over the shockwave!). You get <b>3 lives</b> with <b>100 health</b> each (you heal if you stay out of trouble). Win = <b>👑 admin for 5 hours</b>. Only <b>once a week</b>. ${isAdmin(armory(0)) ? '<br>👑 You have admin: fight as much as you want!' : lock > 0 ? `<br>🔒 Next fight in <b>${fmtLeft(lock)}</b>.` : '<br>✅ Ready to fight!'}`
     : settings.game === 'ctf'
     ? `<b>🚩 Capture the Flag:</b> run to the other team's base, grab their flag and bring it back to yours. Your own flag has to be home to score. First to <b>${CAPS_TO_WIN}</b> wins! Flag carriers run faster but can't shoot.`
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
