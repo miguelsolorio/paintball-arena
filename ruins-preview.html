@@ -22,8 +22,15 @@
 <script src="lib/three.min.js"></script>
 <script>
 // Quick 3D previews of 5 ancient-ruins map ideas. Drag to look around, scroll to zoom.
-const AX = 40, AZ = 28;
-const MAPS = [
+const AX = 40, AZ = 28, SET = new URLSearchParams(location.search).get('set');
+const JUNGLE_MAPS = [
+  { name: 'A. Temple Maze', desc: 'Pyramid in the middle, surrounded by a maze of crumbling walls and bushes', theme: 'jungle', build: 'jMaze' },
+  { name: 'B. Twin Pyramids', desc: 'A small pyramid by each base, giant stone heads and fallen trees in the middle', theme: 'jungle', build: 'jTwin' },
+  { name: 'C. The Great Tree', desc: 'A giant tree grows out of the pyramid, roots and boulders everywhere', theme: 'jungle', build: 'jTree' },
+  { name: 'D. River Ruins', desc: 'A jungle river down the middle with bridges, stepping stones and ruins on both banks', theme: 'jungle', build: 'jRiver' },
+  { name: 'E. Lost City', desc: 'Rows of roofless stone houses with doorways, alleys full of bushes', theme: 'jungle', build: 'jCity' },
+];
+const MAPS0 = [
   { name: '1. Temple Courtyard', desc: 'Big broken temple in the middle, rings of columns, crumbly walls', theme: 'temple' },
   { name: '2. Colosseum', desc: 'Half-fallen round arena of arches, rubble piles inside', theme: 'colo' },
   { name: '3. Jungle Ruins', desc: 'Mossy stones, a stepped pyramid, trees growing through the cracks', theme: 'jungle' },
@@ -145,9 +152,9 @@ function flag(x, team) {
 }
 
 // ---------- ground + border line ----------
-function ground(T, theme) {
+function ground(T, theme, canal) {
   const cob = new THREE.MeshStandardMaterial({ map: cobbleTex(T), roughness: .92 });
-  if (theme === 'city') {   // leave a gap for the canal
+  if (canal) {   // leave a gap for the canal
     for (const sd of [-1, 1]) { const g = mesh(new THREE.PlaneGeometry(AX - 3, AZ * 2), cob, sd * (AX + 3) / 2, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false; }
   } else { const g = mesh(new THREE.PlaneGeometry(AX * 2, AZ * 2), cob); g.rotation.x = -Math.PI / 2; g.castShadow = false; }
   const om = new THREE.MeshStandardMaterial({ color: T.outside, roughness: 1 });   // ground outside the field (4 pieces, so the canal isn't covered)
@@ -243,9 +250,102 @@ const BUILD = {
   },
 };
 function lift(y0, fn) { const m0 = world.children.length; fn(); world.children.slice(m0).forEach(m => m.position.y += y0); }
+
+// ---------- jungle cover pieces ----------
+let occ = [];   // spots already used, so things don't overlap
+const inBase = (x, z) => Math.abs(x) > AX - 9 && Math.abs(z) < 10;
+function free(x, z, r) { if (Math.abs(x) > AX - r - .5 || Math.abs(z) > AZ - r - .5 || inBase(x, z)) return false; return occ.every(([a, b, c]) => Math.hypot(a - x, b - z) > c + r + 1.4); }
+const take = (x, z, r) => occ.push([x, z, r]);
+function twin(fn) { fn(1); fn(-1); }   // build everything twice, mirrored, so both teams get a fair side
+function scatter(n, r, make, tries = 60) { for (let k = 0; k < n; k++) for (let t = 0; t < tries; t++) {
+  const x = rand(-AX + 2, AX - 2), z = rand(-AZ + 2, AZ - 2); if (free(x, z, r) && free(-x, -z, r) && Math.hypot(x, z) > r + 1) { take(x, z, r); take(-x, -z, r); const ry = rand(0, 6.28), s = rand(.8, 1.2); make(x, z, ry, s); make(-x, -z, ry + Math.PI, s); break; } } }
+function bush(x, z, s = 1) { for (let k = 0; k < 5; k++) { const m = mesh(new THREE.IcosahedronGeometry(rand(.7, 1.1) * s, 1), MAT.leafs[k % 3], x + rand(-.9, .9) * s, rand(.5, 1.1) * s, z + rand(-.9, .9) * s); m.scale.y = .8; } }
+function boulder(x, z, s = 1) { const m = mesh(new THREE.DodecahedronGeometry(1.3 * s, 1), MAT.rock, x, .7 * s, z); m.scale.set(rand(1, 1.4), rand(.7, 1), rand(.9, 1.3)); m.rotation.y = rand(0, 3); }
+function log(x, z, len, ry) { const m = mesh(new THREE.CylinderGeometry(.6, .7, len, 10), MAT.bark, x, .6, z); m.rotation.set(0, ry, Math.PI / 2, 'YXZ');
+  const c = Math.cos(ry), s = Math.sin(ry); mesh(new THREE.IcosahedronGeometry(.9, 1), MAT.leafs[1], x + c * len / 2, .9, z - s * len / 2); }
+function idol(x, z, ry, s = 1) {   // a giant stone head
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; g.scale.setScalar(s); world.add(g);
+  const add = (geo, px, py, pz, mat = MAT.idol) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  add(boxGeo(3, 3.6, 2.6), 0, 1.8, 0); add(boxGeo(3.4, .6, 2.9), 0, 3.7, 0); add(boxGeo(.6, 1.2, .5), 0, 1.9, -1.45);
+  for (const sd of [-1, 1]) { add(boxGeo(.8, .35, .2), sd * .8, 2.6, -1.33, MAT.dark); add(boxGeo(.4, 1.6, .9), sd * 1.68, 1.9, 0); }
+  add(boxGeo(1.6, .3, .2), 0, 1.0, -1.33, MAT.dark);
+  vine(x + rand(-1, 1), 3.6 * s, z, 1.4);
+}
+function room(x, z, w, d, ry = 0) {   // a roofless house with 2 doorways
+  const c = Math.cos(ry), s = Math.sin(ry), P = (a, b) => [x + c * a + s * b, z - s * a + c * b];
+  const hh = () => rand(2.4, 3.6);
+  const half = (w - 2.2) / 2;
+  [[-(w / 2 - half / 2), -d / 2], [w / 2 - half / 2, -d / 2]].forEach(([a, b]) => { const [px, pz] = P(a, b); brokenWall(px, pz, half, hh(), ry); });   // front with door
+  { const [px, pz] = P(0, d / 2); brokenWall(px, pz, w, hh(), ry); }
+  { const [px, pz] = P(-w / 2, 0); brokenWall(px, pz, d, hh(), ry + Math.PI / 2); }
+  { const hd = (d - 2.2) / 2, [px, pz] = P(w / 2, -(d / 2 - hd / 2)); brokenWall(px, pz, hd, hh(), ry + Math.PI / 2); }   // side door
+  if (rnd() < .6) vine(...P(w / 2, d / 2).slice(0, 1), 3, P(w / 2, d / 2)[1], 1.5);
+}
+function pyramid(x, z, size, tiers = 4, stairs = true) {
+  for (let i = 0; i < tiers; i++) { const k = 1 - i / tiers * .75; block(x, i * 1.5, z, size * k, 1.5, size * .75 * k, 0, MAT.wall); }
+  if (stairs) for (const sd of [-1, 1]) for (let st = 0; st < tiers * 2; st++) block(x + sd * (size / 2 + .2 - st * size * .75 / tiers / 2 * .5), st * .75, z, .6, .75, 2.6, 0, MAT.marbleBlock);
+  block(x, tiers * 1.5, z, size * .2, 2.2, size * .16, 0, MAT.wall);
+}
+function jungleEdge(n = 46) { for (let k = 0; k < n; k++) { const a = rand(0, 7), r = rand(45, 95); tree(Math.cos(a) * r * 1.25, Math.sin(a) * r, rand(1.2, 1.8)); }
+  for (let k = 0; k < 30; k++) { const a = rand(0, 7); bush(Math.cos(a) * rand(43, 52), Math.sin(a) * rand(31, 38), rand(1.2, 1.8)); } }
+function sprinkle(nBush, nRock, nLog, nWall, nTree) {   // general cover everywhere
+  scatter(nTree, 2.2, (x, z, r, s) => tree(x, z, s));
+  scatter(nWall, 3, (x, z, r, s) => { brokenWall(x, z, rand(4, 7), rand(2.2, 3.4), Math.round(r / 1.57) * 1.57); if (rnd() < .5) vine(x, 2.8, z, 1.3); });
+  scatter(nLog, 2.6, (x, z, r) => log(x, z, rand(4.5, 6.5), r));
+  scatter(nRock, 1.6, (x, z, r, s) => boulder(x, z, s));
+  scatter(nBush, 1.3, (x, z, r, s) => bush(x, z, s * 1.2));
+}
+Object.assign(BUILD, {
+  jMaze() {
+    pyramid(0, 0, 18); take(0, 0, 9.5); jungleEdge();
+    for (let gx = 0; gx <= 32; gx += 5.5) for (let gz = -24; gz <= 24; gz += 5.5) {   // a grid of maze walls (mirrored)
+      if (gx === 0 && gz < 0) continue;
+      const x = gx + rand(-.6, .6), z = gz + rand(-.6, .6); if (rnd() < .3 || !free(x, z, 1.8) || !free(-x, -z, 1.8)) continue;
+      const ry = rnd() < .5 ? 0 : Math.PI / 2, len = rand(3.8, 5.2), h = rand(2.4, 3.6);
+      take(x, z, 1.8); take(-x, -z, 1.8); brokenWall(x, z, len, h, ry); brokenWall(-x, -z, len, h, ry); if (rnd() < .4) { vine(x, h, z, 1.4); vine(-x, h, -z, 1.4); }
+    }
+    sprinkle(16, 4, 2, 0, 3);
+  },
+  jTwin() {
+    twin(sd => { pyramid(sd * 19, 0, 11, 3); take(sd * 19, 0, 6.5); });
+    idol(0, -5, 0, 1.2); idol(0, 5, Math.PI, 1.2); take(0, 0, 7);
+    twin(sd => { column(sd * 6, sd * 12, 5, true, MAT.wall); column(sd * -6, sd * 12, 5, false, MAT.wall); });
+    jungleEdge(); sprinkle(18, 6, 4, 8, 5);
+  },
+  jTree() {
+    pyramid(0, 0, 16, 3, true); take(0, 0, 10);
+    mesh(new THREE.CylinderGeometry(1.6, 2.6, 16, 12), MAT.bark, 0, 12, 0);   // the great tree
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28, m = mesh(new THREE.CylinderGeometry(.35, .6, 9, 6), MAT.bark, Math.cos(a) * 5, 2.2, Math.sin(a) * 4); m.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); }
+    for (let k = 0; k < 14; k++) { const m = mesh(new THREE.IcosahedronGeometry(rand(4, 6), 1), MAT.leafs[k % 3], rand(-8, 8), rand(19, 24), rand(-6, 6)); }
+    twin(sd => { for (let k = 0; k < 3; k++) { const a = rand(-.7, .7) + (sd > 0 ? 0 : Math.PI); log(Math.cos(a) * rand(12, 16), Math.sin(a) * rand(7, 11), rand(5, 8), a + 1.57); } });
+    jungleEdge(); sprinkle(16, 12, 3, 6, 4);
+  },
+  jRiver() {
+    const w = mesh(new THREE.PlaneGeometry(6, AZ * 2), MAT.river, 0, -1.1, 0); w.rotation.x = -Math.PI / 2; w.castShadow = false;
+    for (const sd of [-1, 1]) block(sd * 3.2, -2, 0, .5, 2.05, AZ * 2, 0, MAT.rock);
+    mesh(boxGeo(6, .2, AZ * 2), MAT.rock, 0, -2.1, 0).castShadow = false;
+    for (let z = -26; z <= 26; z += 2.5) for (const sd of [-1, 1]) boulder(sd * 3.6 + rand(-.3, .3), z + rand(-.6, .6), rand(.35, .55));   // rocky banks
+    for (const z of [-17, 17]) { block(0, -.1, z, 8, .5, 4, 0, MAT.marbleBlock); }
+    log(0, 0, 8, 0); take(0, 0, 4); take(0, 17, 4); take(0, -17, 4);
+    for (const z of [-9, 9]) for (let k = -1; k <= 1; k++) { const m = mesh(new THREE.CylinderGeometry(.9, 1, .9, 10), MAT.rock, k * 1.7, -.6, z + k * .3); }
+    occ.push([0, 0, 3.8]); for (let z = -28; z <= 28; z += 4) take(0, z, 3.5);
+    twin(sd => { room(sd * 15, sd * -13, 7, 6, 0); take(sd * 15, sd * -13, 4.5); idol(sd * 12, sd * 9, sd > 0 ? -1.57 : 1.57); take(sd * 12, sd * 9, 2.8); pyramid(sd * 24, sd * 4, 8, 2, false); take(sd * 24, sd * 4, 5); });
+    jungleEdge(); sprinkle(18, 6, 3, 7, 5);
+  },
+  jCity() {
+    pyramid(0, 0, 12, 3); take(0, 0, 7.5);
+    const spots = [[9, -16], [9, 16], [17, -6], [17, 8], [25, -17], [25, 17], [-1, -21], [31, 0]];
+    twin(sd => spots.forEach(([x, z], k) => { if (k === 6 && sd < 0) return; if (k === 7) return;
+      const W = rand(5.5, 7), D = rand(5, 6.5); room(sd * x, sd * z, W, D, (k % 2) * Math.PI + (sd < 0 ? Math.PI : 0)); take(sd * x, sd * z, 4); }));
+    twin(sd => { column(sd * 5, sd * -9, 5, true, MAT.wall); column(sd * 5, sd * 9, 5, false, MAT.wall); idol(sd * 31, sd * -21, sd > 0 ? -2.3 : .8, .8); });
+    jungleEdge(); sprinkle(22, 4, 2, 2, 3);
+  },
+});
+
 function columnOn(x, z, y0, h, broken) { const m0 = world.children.length; column(x, z, h, broken); world.children.slice(m0).forEach(m => { if (m.position.y > -50) m.position.y += y0; }); }
 
 // ---------- build / switch ----------
+const MAPS = SET === 'jungle' ? JUNGLE_MAPS : MAPS0;
 let cur = 0;
 function build(i) {
   cur = i; seed = 1234 + i * 977;
@@ -257,12 +357,13 @@ function build(i) {
     marble: new THREE.MeshStandardMaterial({ color: T.marble, roughness: .7 }), bark: new THREE.MeshStandardMaterial({ color: 0x5b4029, roughness: 1 }),
     leafs: [0x3f7a35, 0x2f6a2c, 0x4f8a3a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true })),
     water: new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: .15, metalness: .2 }), sand: new THREE.MeshStandardMaterial({ color: T.outside, roughness: 1 }) };
-  MAT.leaf = MAT.leafs[0]; MAT.statue = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: .9 });
-  ground(T, m.theme); BUILD[m.theme](); flag(-AX + 4, 0); flag(AX - 4, 1);
+  MAT.leaf = MAT.leafs[0]; MAT.rock = new THREE.MeshStandardMaterial({ color: 0x6f7a62, roughness: .95, flatShading: true }); MAT.idol = new THREE.MeshStandardMaterial({ map: wt, color: 0xb8c0a8, roughness: .95 }); MAT.dark = new THREE.MeshStandardMaterial({ color: 0x1f241a }); MAT.river = new THREE.MeshStandardMaterial({ color: 0x2f6b5a, roughness: .12, metalness: .2 }); MAT.statue = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: .9 });
+  occ = []; ground(T, m.theme, m.theme === 'city' || m.build === 'jRiver'); BUILD[m.build || m.theme](); flag(-AX + 4, 0); flag(AX - 4, 1);
   document.querySelector('#name b').textContent = m.name; document.querySelector('#name span').textContent = m.desc;
   document.querySelectorAll('#ui button').forEach((b, k) => b.classList.toggle('on', k === i));
 }
 const ui = document.getElementById('ui');
+if (SET === 'jungle') document.title = 'Jungle Ruins Ideas – Paintball Arena';
 MAPS.forEach((m, i) => { const b = document.createElement('button'); b.textContent = m.name.split('. ')[1]; b.onclick = () => build(i); ui.appendChild(b); });
 
 // ---------- camera: slowly circles, drag to look, scroll to zoom ----------
