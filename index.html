@@ -30,7 +30,7 @@
   .seg button { flex: 1; }
   /* outfit button on the menu + the outfit picker screen */
   .ofBtn { flex: 1; display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 6px; text-align: left; min-width: 0; }
-  .ofBtn img { width: 46px; height: 62px; border-radius: 8px; object-fit: cover; flex: none; }
+  .ofBtn img { width: 48px; height: 64px; border-radius: 8px; object-fit: contain; background: #1b2232; flex: none; }
   .ofBtn .nm { flex: 1; min-width: 0; }
   .ofBtn .ch { opacity: .7; font-size: 14px; white-space: nowrap; }
   #outfits { overflow-y: auto; }
@@ -41,7 +41,7 @@
   .ofTabs button.on { background: linear-gradient(135deg, #2f7bff, #ff3b3b); }
   .ofGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .ofCard { display: flex; flex-direction: column; padding: 8px; border: 3px solid transparent; background: rgba(255,255,255,.08); }
-  .ofCard img { width: 100%; height: min(27vh, 250px); object-fit: cover; border-radius: 10px; display: block; background: #1b2232; }
+  .ofCard img { width: 100%; height: min(27vh, 250px); object-fit: contain; border-radius: 10px; display: block; background: #1b2232; }
   .ofCard span { margin-top: 8px; font-size: 17px; }
   .ofCard .ofTag { margin-top: 2px; font-size: 12px; font-weight: normal; opacity: .65; }
   .ofCard.on { border-color: #fff; background: linear-gradient(135deg, rgba(47,123,255,.55), rgba(255,59,59,.55)); box-shadow: 0 0 22px rgba(255,255,255,.3); }
@@ -1757,7 +1757,7 @@ picScene.add(new THREE.HemisphereLight(0xdcecff, 0x4d6535, 0.55));
 { const sun = new THREE.DirectionalLight(0xfff0d8, 2.0); sun.position.set(-2, 4, -3); picScene.add(sun);
   const rim = new THREE.DirectionalLight(0x9ec4ff, 1.0); rim.position.set(3, 2.5, 3); picScene.add(rim);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(0.8, 40), std(0x2c3549, 0.95)); floor.rotation.x = -Math.PI / 2; picScene.add(floor); }
-const picCam = new THREE.PerspectiveCamera(30, 3 / 4, 0.1, 30); picCam.position.set(-0.75, 1.15, -4.1); picCam.lookAt(0, 0.95, 0);
+const picCam = new THREE.PerspectiveCamera(30, 3 / 4, 0.1, 30); picCam.position.set(-0.85, 1.25, -4.75); picCam.lookAt(0, 1.0, 0);
 const PIC_CACHE = {};
 function outfitPicture(id, team) {
   const key = id + team; if (PIC_CACHE[key]) return PIC_CACHE[key];
