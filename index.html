@@ -328,7 +328,7 @@
       <div class="ptsBadge" id="shopPts"></div></div>
     <div class="ldTitle">YOUR TASKBAR <span>pick a slot, then pick what goes in it</span></div>
     <div class="loadBar" id="loadBar"></div>
-    <div class="ofTabs catTabs" id="catTabs"><button data-c="gun" class="on">🔫 Guns</button><button data-c="nade">💣 Grenades</button></div>
+    <div class="ofTabs catTabs" id="catTabs"><button data-c="gun" class="on">🔫 Guns</button><button data-c="pistol">🤠 Pistols</button><button data-c="nade">💣 Grenades</button></div>
     <div class="shopGrid" id="shopGrid"></div>
     <button class="big" id="shopDone">DONE</button>
   </div>
@@ -2082,8 +2082,6 @@ function solveIK(S, T, a, b, pole, outJoint, outEnd) {
 const GUNS = [
   { id: 'starter', name: 'Rookie Marker', price: 0, desc: 'The marker everyone starts with. It gets the job done.', rate: .22, speed: 42, spread: .012, zoom: 24,
     look: { body: 'gunmetal', barrel: 1, feed: 'loader' } },
-  { id: 'pistol', name: 'Splat Pistol', price: 1200, desc: 'Small and snappy. Quick shots, but a bit wobbly.', rate: .17, speed: 38, spread: .022, zoom: 40,
-    look: { body: 'black', barrel: .45, feed: 'mag', stock: 'none' } },
   { id: 'pump', name: 'Pump Classic', price: 2100, desc: 'Old-school pump. Slow, but every ball goes right where you aim.', rate: .5, speed: 50, spread: .003, zoom: 22,
     look: { body: 'wood', barrel: 1.35, feed: 'tube', stock: 'stock' } },
   { id: 'rapid', name: 'Rapid Rookie', price: 3000, desc: 'The starter marker, tuned up to shoot faster.', rate: .15, speed: 42, spread: .018, zoom: 24,
@@ -2120,6 +2118,25 @@ const GUNS = [
     look: { body: 'black', accent: 0xff5a1f, barrels: 6, barrel: 1.15, feed: 'drum' } },
   { id: 'heat', name: 'Heat Seeker X', price: 30000, desc: 'Locks onto any enemy you can see when you fire. If they dodge more than 1 meter, the lock breaks. Thermal scope included.', rate: .2, speed: 70, drop: 0, spread: .006, zoom: 14, heat: true, glow: true, lock: true,
     look: { body: 'black', glow: 0xff5a1f, barrel: 1.3, feed: 'mag', scope: 'thermal' } },
+  // ---------- PISTOLS (their own shop tab). dual = one in each hand: 'alt' fires left, right, left..., 'both' fires both at once ----------
+  { id: 'pistol', name: 'Splat Pistol', pistol: true, price: 1200, desc: 'Small and snappy. Quick shots, but a bit wobbly.', rate: .17, speed: 38, spread: .022, zoom: 40,
+    look: { body: 'black', barrel: 1, feed: 'grip' } },
+  { id: 'p_dart', name: 'Dart Pistol', pistol: true, price: 2700, desc: 'Long-nosed pistol with a red dot. Slow, but super accurate.', rate: .3, speed: 54, drop: .7, spread: .006, zoom: 30,
+    look: { body: 'white', accent: 0x2b8cff, barrel: 1.7, feed: 'grip', scope: 'dot' } },
+  { id: 'p_twin', name: 'Twin Splatters', pistol: true, dual: 'alt', price: 5000, desc: 'A pistol in each hand. They fire left, right, left, right!', rate: .12, speed: 38, spread: .024, zoom: 40,
+    look: { body: 'black', accent: 0x2bd96b, barrel: 1, feed: 'grip' } },
+  { id: 'p_revolver', name: 'Paint Revolver', pistol: true, price: 7200, desc: 'Old-west six-shooter. Slow, but the balls are big.', rate: .42, speed: 44, spread: .01, zoom: 30, big: .18,
+    look: { body: 'wood', accent: 0xd8a93a, barrel: 1.5, feed: 'cyl' } },
+  { id: 'p_buzz', name: 'Buzz Pistol', pistol: true, price: 9600, desc: 'Fully automatic. Hold the trigger and it buzzes.', rate: .075, speed: 40, spread: .03, zoom: 36,
+    look: { body: 'gunmetal', accent: 0xffd23a, barrel: 1.1, feed: 'drum' } },
+  { id: 'p_double', name: 'Double Trouble', pistol: true, dual: 'both', price: 12800, desc: 'Two pistols that fire at the same time. 2 balls every click!', rate: .26, speed: 42, spread: .014, zoom: 34,
+    look: { body: 'red', accent: 0x111111, barrel: 1.15, feed: 'grip' } },
+  { id: 'p_cannon', name: 'Hand Cannon', pistol: true, price: 16000, desc: 'A pistol that fires HUGE paintballs.', rate: .55, speed: 38, spread: .012, zoom: 30, big: .38,
+    look: { body: 'olive', accent: 0xff8a1f, barrel: 1.25, feed: 'top', muzzle: 2 } },
+  { id: 'p_gold', name: 'Golden Twins', pistol: true, dual: 'alt', price: 19500, desc: 'Two solid-gold pistols. Fast, accurate, and the balls fly far.', rate: .09, speed: 58, drop: .6, spread: .01, zoom: 28,
+    look: { body: 'gold', accent: 0x1a1a1a, barrel: 1.3, feed: 'grip', scope: 'dot' } },
+  { id: 'p_laser', name: 'Laser Pocket', pistol: true, price: 23000, desc: 'Glowing balls fly dead straight at super speed.', rate: .22, speed: 100, drop: 0, spread: .004, zoom: 22, glow: true,
+    look: { body: 'white', glow: 0x00e5ff, barrel: 1.35, feed: 'grip', scope: 'dot' } },
 ];
 const GUN = Object.fromEntries(GUNS.map(g => [g.id, g]));
 // what each player owns + has equipped (saved on this computer)
@@ -2173,8 +2190,60 @@ const MK = {
   tank: new THREE.CapsuleGeometry(0.045, 0.24, 8, 20), cover: new THREE.CylinderGeometry(0.049, 0.049, 0.15, 20),
   fingers: roundedBoxGeo(0.042, 0.075, 0.026, 0.011, 2), thumb: new THREE.CapsuleGeometry(0.011, 0.035, 4, 8),
 };
+// Paintball pistol: slide on top, angled grip with the paint mag inside, short barrel
+const PG = {
+  slide: roundedBoxGeo(0.036, 0.046, 0.2, 0.01, 2), frame: roundedBoxGeo(0.033, 0.03, 0.15, 0.008, 2), grip: roundedBoxGeo(0.032, 0.115, 0.048, 0.012, 2),
+  panel: roundedBoxGeo(0.005, 0.075, 0.03, 0.002, 1), base: roundedBoxGeo(0.036, 0.014, 0.054, 0.004, 1), serr: new THREE.BoxGeometry(0.038, 0.03, 0.003),
+  sight: new THREE.BoxGeometry(0.006, 0.01, 0.01), cyl: new THREE.CylinderGeometry(0.032, 0.032, 0.05, 6), cylHole: new THREE.CircleGeometry(0.008, 10),
+  hammer: roundedBoxGeo(0.01, 0.026, 0.014, 0.003, 1), drum: new THREE.CylinderGeometry(0.045, 0.045, 0.04, 22), hop: new THREE.SphereGeometry(0.04, 16, 12),
+  co2: new THREE.CylinderGeometry(0.011, 0.011, 0.05, 12), fingers: roundedBoxGeo(0.04, 0.07, 0.03, 0.011, 2), thumb: new THREE.CapsuleGeometry(0.01, 0.03, 4, 8),
+};
+function makePistol(team, firstPerson, G) {
+  const LK = G.look, g = new THREE.Group(), tm = TEAM_MAT[team], Z = Math.PI / 2;
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = !firstPerson; g.add(m); return m; };
+  const body = gunMat('body' + LK.body, GUN_BODY[LK.body] || GUN_BODY.gunmetal);
+  const accent = LK.accent !== undefined ? gunMat('acc' + LK.accent, () => std(LK.accent, 0.25, 0.75)) : tm.anod;
+  const glow = LK.glow !== undefined ? gunMat('glow' + LK.glow, () => new THREE.MeshBasicMaterial({ color: LK.glow })) : null;
+  const B = LK.barrel || 1, mz = LK.muzzle || 1, bl = 0.05 * B, front = -0.1 - 0.06;
+  add(PG.slide, body, 0, 0.022, -0.06);
+  for (let i = 0; i < 4; i++) add(PG.serr, MAT.slot, 0, 0.022, 0.02 + i * 0.008);            // grip lines on the back of the slide
+  add(PG.sight, MAT.gunmetal, 0, 0.049, -0.152); add(PG.sight, MAT.gunmetal, 0, 0.049, 0.03);
+  add(PG.frame, body, 0, -0.012, -0.055);
+  const bar = add(gunGeo('pBar' + B, () => new THREE.CylinderGeometry(0.013, 0.014, bl, 14)), MAT.gunmetal, 0, 0.022, front - bl / 2, Z);
+  add(gunGeo('pTip', () => new THREE.CylinderGeometry(0.017, 0.016, 0.014, 14)), glow || accent, 0, 0.022, front - bl, Z).scale.set(mz, 1, mz);
+  if (glow) for (const s of [-1, 1]) add(gunGeo('pGlow', () => new THREE.BoxGeometry(0.003, 0.007, 0.16)), glow, s * 0.0185, 0.012, -0.06);
+  // grip (tilted back) with team-colored panels and the paint mag base
+  add(PG.grip, MAT.rubber, 0, -0.07, 0.03, -0.28);
+  for (const s of [-1, 1]) add(PG.panel, accent, s * 0.017, -0.07, 0.032, -0.28);
+  add(PG.base, accent, 0, -0.128, 0.047, -0.28);
+  add(MK.guard, MAT.gunmetal, 0, -0.032, -0.03).scale.setScalar(0.85);
+  add(MK.trig, MAT.metalLight, 0, -0.042, -0.024, 0.25);
+  const feed = LK.feed || 'grip';
+  if (feed === 'cyl') { add(PG.cyl, accent, 0, 0.0, -0.035, Z); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; add(PG.cylHole, MAT.slot, Math.cos(a) * 0.018, Math.sin(a) * 0.018, -0.061, 0, Math.PI, 0); } add(PG.hammer, MAT.gunmetal, 0, 0.05, 0.035, -0.4); }
+  else if (feed === 'drum') add(PG.drum, MAT.smoke, 0, -0.045, -0.12, 0, 0, Z);
+  else if (feed === 'top') { add(PG.hop, MAT.smoke, 0, 0.075, -0.05).scale.set(0.8, 0.9, 1.3); add(gunGeo('pNeck', () => new THREE.CylinderGeometry(0.014, 0.016, 0.03, 12)), accent, 0, 0.05, -0.05); }
+  else add(PG.co2, MAT.metalLight, 0, -0.02, 0.06, Z);   // little air cartridge at the back
+  if (LK.scope === 'dot') { add(gunGeo('pDot', () => roundedBoxGeo(0.026, 0.03, 0.036, 0.005, 1)), MAT.gunmetal, 0, 0.058, -0.04);
+    add(gunGeo('pDotLens', () => new THREE.CircleGeometry(0.009, 14)), gunMat('dotRed', () => new THREE.MeshBasicMaterial({ color: 0xff3030 })), 0, 0.06, -0.059, 0, Math.PI, 0); }
+  add(MK.led, glow || MAT.led, 0.0175, -0.012, -0.02);
+  // gloved hand wrapped around the grip
+  add(PG.fingers, MAT.glove, 0, -0.07, -0.002, -0.28);
+  add(PG.thumb, MAT.glove, 0.02, -0.03, 0.03, 0.9);
+  g.userData.grip = new THREE.Vector3(0.004, -0.06, 0.04);       // right palm
+  g.userData.foregrip = new THREE.Vector3(-0.026, -0.085, 0.03);   // left hand cups under it
+  g.userData.muzzle = new THREE.Vector3(0, 0.022, front - bl);
+  return g;
+}
+// For pictures: a dual pistol shows as a pair
+function makeGunShowpiece(team, gunId) {
+  const G = GUN[gunId] || GUNS[0];
+  if (!G.dual) return makeMarker(team, false, gunId);
+  const g = new THREE.Group(), a = makePistol(team, false, G), b = makePistol(team, false, G);
+  a.position.set(0.07, 0.035, -0.035); b.position.set(-0.07, -0.035, 0.035); g.add(a, b); return g;
+}
 function makeMarker(team, firstPerson = false, gunId = 'starter') {
   const G = GUN[gunId] || GUNS[0], LK = G.look, g = new THREE.Group(), tm = TEAM_MAT[team];
+  if (G.pistol) return makePistol(team, firstPerson, G);
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = !firstPerson; g.add(m); return m; };
   const Z = Math.PI / 2;
   const body = gunMat('body' + LK.body, GUN_BODY[LK.body] || GUN_BODY.gunmetal);
@@ -2313,10 +2382,19 @@ function makeCharacter(team, outfit = 'captain', helmet = null, gunId = 'starter
   mk(G.collar, L.collar, spine, 0, 0.56, 0);
   for (const s of [-1, 1]) mk(G.shoulder, L.sleeve, spine, s * 0.2, 0.45, -0.01);
   // marker held in both hands
-  const gun = makeMarker(team, false, gunId); gun.position.set(0.05, 0.3, -0.34); spine.add(gun);
-  const rHand = gun.position.clone().add(gun.userData.grip), lHand = gun.position.clone().add(gun.userData.foregrip);
-  makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), L.sleeve, true, L.elbowPad, L);
-  makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), L.sleeve, true, L.elbowPad, L);
+  const GD = GUN[gunId] || GUNS[0];
+  if (GD.dual) {   // a pistol in each hand, arms out front
+    for (const s of [-1, 1]) {
+      const gun = makeMarker(team, false, gunId); gun.position.set(s * 0.17, 0.4, -0.44); spine.add(gun);
+      makeArm(spine, s, new THREE.Vector3(s * 0.2, 0.45, -0.02), gun.position.clone().add(gun.userData.grip), new THREE.Vector3(s, -1, 0.3), L.sleeve, true, L.elbowPad, L);
+    }
+  } else {
+    const gun = makeMarker(team, false, gunId); spine.add(gun);
+    if (GD.pistol) gun.position.set(0.03, 0.4, -0.46); else gun.position.set(0.05, 0.3, -0.34);   // pistols: held out in both hands
+    const rHand = gun.position.clone().add(gun.userData.grip), lHand = gun.position.clone().add(gun.userData.foregrip);
+    makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), L.sleeve, true, L.elbowPad, L);
+    makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), L.sleeve, true, L.elbowPad, L);
+  }
   // full-face paintball mask
   const head = new THREE.Group(); head.position.y = 0.58; spine.add(head);
   if (helmet) addHelmet(head, helmet, team); else buildMask(head, tm, L);
@@ -2485,12 +2563,21 @@ function makeNadeVM(team, outfit, id) {   // your hand holding a grenade, ready 
   return g;
 }
 function makeGunVM(team, outfit, gunId) {
-  const g = new THREE.Group(), tm = TEAM_MAT[team], L = outfitLook(outfit, team);
-  const gun = makeMarker(team, true, gunId); gun.position.set(0.2, -0.315, -0.62); gun.rotation.y = 0.035; g.add(gun);
+  const g = new THREE.Group(), tm = TEAM_MAT[team], L = outfitLook(outfit, team), GD = GUN[gunId] || GUNS[0];
+  if (GD.dual) {   // one pistol in each hand; each one kicks back on its own when it fires
+    g.userData.pair = [-1, 1].map(s => {
+      const gun = makeMarker(team, true, gunId); gun.position.set(s * 0.19, -0.215, -0.55); gun.rotation.y = -s * 0.04; g.add(gun); gun.updateMatrix();
+      makeArm(g, s, new THREE.Vector3(s * 0.32, -0.55, -0.06), gun.userData.grip.clone().applyMatrix4(gun.matrix), new THREE.Vector3(s, -1, 0.4), L.sleeve, false, L.elbowPad, L);
+      gun.userData.home = gun.position.clone(); gun.userData.kick = 0; return gun;
+    });
+    return g;
+  }
+  const gun = makeMarker(team, true, gunId); g.add(gun);
+  if (GD.pistol) { gun.position.set(0.1, -0.175, -0.5); gun.rotation.set(0.02, 0.04, 0); } else { gun.position.set(0.2, -0.315, -0.62); gun.rotation.y = 0.035; }
   gun.updateMatrix();
   const rHand = gun.userData.grip.clone().applyMatrix4(gun.matrix), lHand = gun.userData.foregrip.clone().applyMatrix4(gun.matrix);
   makeArm(g, 1, new THREE.Vector3(0.29, -0.52, -0.06), rHand, new THREE.Vector3(1, -1, 0.4), L.sleeve, false, L.elbowPad, L);
-  makeArm(g, -1, new THREE.Vector3(-0.06, -0.5, -0.22), lHand, new THREE.Vector3(-1, -1, 0), L.sleeve, false, L.elbowPad, L);
+  makeArm(g, -1, GD.pistol ? new THREE.Vector3(-0.2, -0.55, -0.05) : new THREE.Vector3(-0.06, -0.5, -0.22), lHand, new THREE.Vector3(-1, -1, 0), L.sleeve, false, L.elbowPad, L);
   return g;
 }
 
@@ -2506,7 +2593,7 @@ const PIC_CACHE = {};
 const gunCam = new THREE.PerspectiveCamera(28, 16 / 9, 0.05, 20);
 function gunPicture(id, team) {   // photo of a gun from the side, for the shop + menu
   const key = 'gun' + id + team; if (PIC_CACHE[key]) return PIC_CACHE[key];
-  const gun = makeMarker(team, false, id); gun.position.set(0, 1.0, 0); gun.rotation.y = -Math.PI / 2 + 0.25; picScene.add(gun); gun.updateMatrixWorld(true);
+  const gun = makeGunShowpiece(team, id); gun.position.set(0, 1.0, 0); gun.rotation.y = -Math.PI / 2 + 0.25; picScene.add(gun); gun.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(gun), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
   const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(14)) * 16 / 9), dist = Math.max(sz.x * 0.56 / Math.tan(hf / 2), sz.y * 0.62 / Math.tan(THREE.MathUtils.degToRad(14))) + sz.z / 2;
   gunCam.position.set(c.x + 0.08, c.y + 0.1, c.z + dist); gunCam.lookAt(c);
@@ -2959,11 +3046,14 @@ function showCountdown(text) {
 // =====================================================================
 // Pull the trigger with whatever gun you have: extra balls (twin / triple / scatter) and bursts
 function shootGun(p) {
-  const g = p.gun, sp = g.spread * (1 - 0.9 * (p.zoom || 0)), n = g.pellets || 1; // scoped = much more accurate
+  const g = p.gun, sp = g.spread * (1 - 0.9 * (p.zoom || 0)), n = g.dual === 'both' ? 2 : g.pellets || 1; // scoped = much more accurate
+  if (g.dual === 'alt') p.hand = -(p.hand || -1);   // left, right, left, right...
   for (let k = 0; k < n; k++) {
+    const hand = g.dual === 'both' ? (k ? -1 : 1) : p.hand || 1;
+    if (g.dual === 'both') { const yy = p.yaw + rand(-sp, sp), pp = p.pitch + rand(-sp, sp); fire(p, -Math.sin(yy) * Math.cos(pp), Math.sin(pp), -Math.cos(yy) * Math.cos(pp), k > 0, hand); continue; }
     const off = n === 1 ? 0 : g.scatter ? rand(-g.fan, g.fan) : (k - (n - 1) / 2) * g.fan;
     const y = p.yaw + off + rand(-sp, sp), pt = p.pitch + (g.scatter ? rand(-g.fan, g.fan) * 0.6 : 0) + rand(-sp, sp);
-    fire(p, -Math.sin(y) * Math.cos(pt), Math.sin(pt), -Math.cos(y) * Math.cos(pt), k > 0);
+    fire(p, -Math.sin(y) * Math.cos(pt), Math.sin(pt), -Math.cos(y) * Math.cos(pt), k > 0, g.dual ? hand : 0);
   }
 }
 function pullTrigger(p) { shootGun(p); if (p.gun.burst) { p.burstLeft = p.gun.burst - 1; p.burstT = p.gun.gap; } }
@@ -2991,7 +3081,7 @@ function findLock(p, ox, oy, oz, dx, dy, dz) {
   }
   return best;
 }
-function fire(p, dx, dy, dz, extra = false) {
+function fire(p, dx, dy, dz, extra = false, hand = 0) {
   const g = p.gun || GUNS[0], speed = g.speed;
   let len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
   const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 * (1 - (p.zoom || 0)) : 1.35); // scoped: shoots exactly at the dot
@@ -3003,14 +3093,17 @@ function fire(p, dx, dy, dz, extra = false) {
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
   m.material = (g.glow ? glowBallMats : ballMats)[p.team]; m.visible = true; m.scale.setScalar(1 + (g.big || 0) * 4);
   const b = { mesh: m, owner: p, team: p.team, life: g.life || 2.5, speed, drop: g.drop ?? 1, big: g.big || 0, seek: g.seek || 0, target: lock, lockX: lock ? lock.pos.x : 0, lockZ: lock ? lock.pos.z : 0,
-    pos: new THREE.Vector3(p.pos.x + dx * 0.6, oy + dy * 0.6, p.pos.z + dz * 0.6),
+    pos: new THREE.Vector3(p.pos.x + dx * 0.6 + Math.cos(p.yaw) * hand * 0.17, oy + dy * 0.6, p.pos.z + dz * 0.6 - Math.sin(p.yaw) * hand * 0.17),   // dual pistols: out of that hand
     vel: new THREE.Vector3(dx * speed, dy * speed, dz * speed), prev: new THREE.Vector3() };
   m.position.copy(b.pos);
   balls.push(b);
   p.fireCd = p.human ? g.rate : rand(0.55, 1.0);
   p.protect = 0; p.mesh.visible = true;
   if (extra) return;
-  if (p.human) { if (vmGroups[p.hi]) vmGroups[p.hi].userData.recoil = 0.06; sfx.shoot(g.quiet || 1); }
+  if (p.human) { const vg = vmGroups[p.hi];
+    if (vg && vg.userData.pair) { for (const pg of vg.userData.pair) if (!hand || Math.sign(pg.userData.home.x) === hand) pg.userData.kick = 1; vg.userData.recoil = 0.015; }
+    else if (vg) vg.userData.recoil = 0.06;
+    sfx.shoot(g.quiet || 1); }
   else sfx.shoot(volAt(p.pos.x, p.pos.z) * 0.8);
 }
 
@@ -4368,6 +4461,7 @@ $('ofGrid').addEventListener('click', e => { const c = e.target.closest('.ofCard
 let shopPlayer = 0;
 const statBar = (label, v) => `<div class="bar"><span>${label}</span><i><b style="width:${Math.round(Math.max(0.06, Math.min(1, v)) * 100)}%"></b></i></div>`;
 function gunSpecial(g) {
+  if (g.dual) return g.dual === 'both' ? '🤲 Dual pistols: both fire at once' : '🤲 Dual pistols: left, right, left, right';
   if (g.heat) return '🎯 Lock-on balls + 🔥 thermal scope';
   if (g.burst) return `💥 ${g.burst}-shot burst`;
   if (g.pellets) return g.scatter ? `💥 ${g.pellets} balls per shot (spray)` : `💥 ${g.pellets} balls per shot`;
@@ -4402,7 +4496,7 @@ function renderShop() {
     return `<button class="ldSlot ${k === shopSlot ? 'on' : ''} ${id ? '' : 'empty'}" data-k="${k}"><span class="ldKey">${k + 1}</span>
       ${id ? `<img src="${itemPicture(id, i)}" alt=""><span class="ldName">${itemName(id)}</span><span class="ldX" data-x="${k}" title="Empty this slot">✕</span>` : `<span class="ldName">Empty</span>`}</button>`;
   }).join('');
-  const list = shopCat === 'gun' ? GUNS : GRENADES, slotsNow = a.slots.slice(0, nSlots);
+  const list = shopCat === 'gun' ? GUNS.filter(g => !g.pistol) : shopCat === 'pistol' ? GUNS.filter(g => g.pistol) : GRENADES, slotsNow = a.slots.slice(0, nSlots);
   $('shopGrid').innerHTML = list.map(g => {
     const owned = owns(a, g.id), at = slotsNow.indexOf(g.id), nade = isNade(g.id);
     const act = !owned ? (pts >= g.price ? `<div class="act buy">BUY ⭐ ${g.price.toLocaleString()}</div>` : `<div class="act need">⭐ ${g.price.toLocaleString()} · need ${(g.price - pts).toLocaleString()} more</div>`)
@@ -4413,7 +4507,7 @@ function renderShop() {
       stats = statBar('Blast', g.r / 6.5) + statBar('Recharge', 1.1 - (isAdmin(a) ? ADMIN_CD : g.cd) / 26) + statBar('Throw', (g.speed || (g.homing ? 30 : 16)) / 30);
       sp = `💣 ${g.r} m blast · ⏱ ${isAdmin(a) ? `${ADMIN_CD} s cooldown (admin)` : `${g.cd} s cooldown`}`;
     } else {
-      const rof = 1 / g.rate * (g.pellets || 1) * (g.burst ? g.burst / (1 + g.gap * g.burst / g.rate) : 1);
+      const rof = 1 / g.rate * (g.dual === 'both' ? 2 : g.pellets || 1) * (g.burst ? g.burst / (1 + g.gap * g.burst / g.rate) : 1);
       stats = statBar('Fire rate', rof / 18) + statBar('Range', (g.speed / 110) * (g.life ? Math.min(1, g.life / 2) : 1) * (1.15 - 0.3 * (g.drop ?? 1))) + statBar('Accuracy', 1 - g.spread / 0.04);
       sp = gunSpecial(g);
     }
@@ -4573,6 +4667,7 @@ function updateCamera(h) {
   vm.visible = h.alive && (h.zoom || 0) < 0.5; // gun goes away when you look through the scope
   if (vm.userData.nade) vm.userData.nade.visible = !h.heldNade || nadeReady(h, h.heldNade.id); // hand is empty while it recharges
   vm.userData.recoil *= 0.8;
+  if (vm.userData.pair) for (const pg of vm.userData.pair) { pg.userData.kick *= 0.78; pg.position.set(pg.userData.home.x, pg.userData.home.y + pg.userData.kick * 0.012, pg.userData.home.z + pg.userData.kick * 0.05); pg.rotation.x = pg.userData.kick * 0.3; }
   const hop = h.move && h.move.type === 'vault' ? h.move : null, ha = hop ? hop.arc || 0 : 0;
   const sp = Math.hypot(h.vel.x, h.vel.z), k = h.move && !hop ? 0 : Math.min(1, sp / 6) * (1 - ha);
   vm.position.set(Math.cos(h.walk) * 0.014 * k + (hop ? -hop.side * 0.03 * ha : 0), -Math.abs(Math.sin(h.walk)) * 0.018 * k - (h.move ? (hop ? 0.07 * ha : 0.05) : 0), vm.userData.recoil);
