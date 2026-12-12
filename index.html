@@ -35,6 +35,19 @@
   .ofBtn .ch { opacity: .7; font-size: 14px; white-space: nowrap; }
   #outfits { overflow-y: auto; }
   #menu { overflow-y: auto; justify-content: safe center; }   /* scrolls if the window is short */
+  /* boss fight */
+  #bossBar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: min(640px, 80vw); text-align: center; z-index: 3; }
+  #bossBar .bn { font-family: 'Arial Black', Impact; font-size: 22px; letter-spacing: 2px; color: #ff6b6b; text-shadow: 0 3px 0 rgba(0,0,0,.6); margin-bottom: 4px; }
+  #bossBar .bhp { position: relative; height: 24px; border-radius: 12px; background: rgba(10,14,25,.8); border: 2px solid rgba(255,255,255,.3); overflow: hidden; }
+  #bossBar .bhp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ff3b3b, #ff9a1f); transition: width .15s; }
+  #bossBar .bhp i.rage { background: linear-gradient(90deg, #ff2020, #ffe14d); animation: rage .5s infinite alternate; }
+  @keyframes rage { to { filter: brightness(1.4); } }
+  #bossBar .bhp span { position: relative; font-weight: 900; font-size: 14px; line-height: 20px; text-shadow: 0 1px 3px #000; }
+  #hud.boss #scorebar { display: none; }
+  .lives { position: absolute; left: 14px; bottom: 56px; font-size: 26px; letter-spacing: 2px; }
+  .lives .gone { filter: grayscale(1); opacity: .3; }
+  #startBtn.locked { background: #444b5a; color: rgba(255,255,255,.6); box-shadow: none; cursor: not-allowed; font-size: 18px; }
+  .ptsBadge.admin { background: linear-gradient(135deg, #b37cff, #6a2bd9); color: #fff; box-shadow: 0 4px 0 #3d1585; font-size: 16px; }
   /* taskbar (in matches) */
   .taskbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
   .slot { position: relative; width: min(78px, 10vw); height: min(54px, 7vw); border-radius: 10px; background: rgba(10,14,25,.6); border: 2px solid rgba(255,255,255,.22);
@@ -249,6 +262,7 @@
 
 <div id="hud" class="hidden">
   <div id="scorebar"><div class="s" id="scoreB">0</div><div id="timer">2:00</div><div class="s" id="scoreR">0</div></div>
+  <div id="bossBar" class="hidden"><div class="bn">🤖 MEGA BOT</div><div class="bhp"><i id="bossFill"></i><span id="bossHpTxt"></span></div></div>
   <div id="ctfBar" class="hidden"><div class="chip" id="chipB"></div><div class="chip" id="chipR"></div></div>
   <div id="feed"></div>
   <div id="views"></div>
@@ -263,9 +277,9 @@
   <div class="panel">
     <div class="row"><label>Points</label><div class="pts" id="ptsBox"></div></div>
     <div class="row"><label>Game</label>
-      <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button></div></div>
+      <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button><button data-v="boss">🤖 Boss Fight</button></div></div>
     <div class="rules" id="rules"></div>
-    <div class="row"><label>Map</label>
+    <div class="row" id="rowMap"><label>Map</label>
       <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button></div></div>
     <div class="row"><label>Outfit</label>
       <div class="seg"><button class="ofBtn" id="ofBtn0"><img alt=""><span class="nm"></span><span class="ch">Change ▸</span></button>
@@ -273,11 +287,11 @@
     <div class="row"><label>Loadout</label>
       <div class="seg"><button class="ofBtn gunBtn" id="gunBtn0"><span class="minis"></span><span class="ch">Shop ▸</span></button>
         <button class="ofBtn gunBtn" id="gunBtn1"><span class="minis"></span><span class="ch">Shop ▸</span></button></div></div>
-    <div class="row"><label>Players</label>
+    <div class="row" id="rowPlayers"><label>Players</label>
       <div class="seg" data-key="mode"><button data-v="solo" class="on">Solo vs Bots</button><button data-v="duo">2 Players</button></div></div>
-    <div class="row"><label>Teams</label>
+    <div class="row" id="rowTeams"><label>Teams</label>
       <div class="seg" data-key="size"><button data-v="1">1 v 1</button><button data-v="3" class="on">3 v 3</button><button data-v="5">5 v 5</button></div></div>
-    <div class="row"><label>Time</label>
+    <div class="row" id="rowTime"><label>Time</label>
       <div class="seg" data-key="minutes"><button data-v="1">1 min</button><button data-v="2" class="on">2 min</button><button data-v="3">3 min</button></div></div>
     <div class="row"><label>Look speed</label>
       <div class="seg" data-key="look"><button data-v="1">Slow</button><button data-v="2" class="on">Normal</button><button data-v="3">Fast</button></div></div>
@@ -475,6 +489,8 @@ const sfx = {
   boom: v => { noise(0.9, 0.85 * v, 'lowpass', 1400, 60); tone('sine', 110, 32, 0.6, 0.55 * v); noise(0.3, 0.5 * v, 'bandpass', 2400, 400, 0.8); },
   zap: () => { noise(0.18, 0.4, 'highpass', 3000, 6000, 1); tone('sawtooth', 900, 300, 0.15, 0.12); },
   swap: () => { noise(0.06, 0.18, 'bandpass', 2500, 1500, 2); tone('square', 520, 640, 0.05, 0.05); },
+  clang: v => { tone('square', 180, 90, 0.12, 0.12 * v); noise(0.15, 0.3 * v, 'bandpass', 2600, 900, 2); },
+  stompStep: v => { tone('sine', 70, 35, 0.25, 0.5 * v); noise(0.2, 0.35 * v, 'lowpass', 500, 80); },
   whistle: () => { tone('sine', 2100, 2250, 0.25, 0.2); tone('sine', 2100, 2250, 0.7, 0.2, 0.32); },
 };
 function volAt(x, z) {
@@ -1674,11 +1690,16 @@ function armory(i) {
   if (!a.owned.includes('starter')) a.owned.unshift('starter');
   if (!a.slots) a.slots = [a.equipped || 'starter', null, null, null];   // the taskbar (loadout)
   while (a.slots.length < 4) a.slots.push(null);
-  a.slots = a.slots.map(id => id && (GUN[id] || NADE[id]) && a.owned.includes(id) ? id : null);
+  a.slots = a.slots.map(id => id && (GUN[id] || NADE[id]) && owns(a, id) ? id : null);
   return a;
 }
 function saveArmory(i, a) { armoryMem[i] = a; try { localStorage.setItem('paintballArmory' + i, JSON.stringify(a)); } catch (e) {} }
-const loadout = i => { const a = armory(i); return a.slots.slice(0, a.slot4 ? 4 : 3); };
+// Admin: from the admin code (forever) or from beating the boss (5 hours). Admin = everything unlocked + 3 s grenade cooldowns
+function tempAdminOn() { try { return Number(localStorage.getItem('paintballAdminUntil')) > Date.now(); } catch (e) { return false; } }
+function isAdmin(a) { return !!a.admin || tempAdminOn(); }
+function owns(a, id) { return a.owned.includes(id) || isAdmin(a); }
+function hasSlot4(a) { return !!a.slot4 || isAdmin(a); }
+const loadout = i => { const a = armory(i); return a.slots.slice(0, hasSlot4(a) ? 4 : 3); };
 const equippedGun = i => GUN[loadout(i).find(id => GUN[id])] || GUNS[0];
 const SLOT4_PRICE = 10000;
 
@@ -2238,7 +2259,7 @@ function makePlayer(team, name, humanIndex, outfit, helmet) {
     slot = slots.findIndex(Boolean);
   }
   const p = {
-    admin: humanIndex >= 0 && !!armory(humanIndex).admin, gun: slots && slots[slot].gun || gun, heldNade: slots && slots[slot].nade || null, slots, slot, nadeCd: {}, slowT: 0, burstLeft: 0, burstT: 0,
+    admin: humanIndex >= 0 && isAdmin(armory(humanIndex)), gun: slots && slots[slot].gun || gun, heldNade: slots && slots[slot].nade || null, slots, slot, nadeCd: {}, slowT: 0, burstLeft: 0, burstT: 0,
     team, name, human: humanIndex >= 0, hi: humanIndex,
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0,
     alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, caps: 0, carrying: null, fireCd: 0, walk: 0, killedBy: null,
@@ -2270,6 +2291,7 @@ function clearWorld() {
   for (const b of balls) { b.mesh.visible = false; ballPool.push(b.mesh); } balls.length = 0;
   for (const m of particles) { m.visible = false; partPool.push(m); } particles.length = 0;
   for (const g of nades) scene.remove(g.mesh); nades.length = 0; nadeEvents.length = 0;
+  removeBoss();
   for (const b of blasts) { scene.remove(b.mesh); b.mesh.material.dispose(); } blasts.length = 0;
   for (const s of splats) s.visible = false; splatsReset();
   feedEl.innerHTML = '';
@@ -2278,17 +2300,19 @@ function splatsReset() { for (const s of splats) { scene.remove(s); if (s.geomet
 
 function setupMatch(cfg) {
   clearWorld();
-  setMap(settings.map);
+  setMap(cfg.map || settings.map);
   game = cfg.game || 'manhunt';
   ctfReset(game === 'ctf');
   hudEl.classList.toggle('ctf', game === 'ctf'); $('ctfBar').classList.toggle('hidden', game !== 'ctf');
-  const n = cfg.size;
-  score = [0, 0]; matchTime = cfg.minutes * 60;
+  const n = game === 'boss' ? 1 : cfg.size;
+  score = [0, 0]; matchTime = game === 'boss' ? 1e9 : cfg.minutes * 60;
+  hudEl.classList.toggle('boss', game === 'boss'); $('bossBar').classList.toggle('hidden', game !== 'boss');
   const looks = MAP_OUTFITS[settings.map] || MAP_OUTFITS.arena, lids = MAP_HELMETS[settings.map] || MAP_HELMETS.arena;
   for (let team = 0; team < 2; team++) {
     let botIdx = 0, lookIdx = (Math.random() * looks.length) | 0, lidIdx = (Math.random() * lids.length) | 0; // CPUs take turns wearing this map's outfits + helmets
     for (let i = 0; i < n; i++) {
       let hi = -1, name;
+      if (game === 'boss' && team === 1) continue;   // no red team: just MEGA BOT
       if (cfg.mode === 'solo' && team === 0 && i === 0) { hi = 0; name = 'You'; }
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
       else name = BOT_NAMES[team][botIdx++];
@@ -2303,10 +2327,11 @@ function setupMatch(cfg) {
     }
   }
   humans = humans.filter(Boolean);
+  if (game === 'boss') { humans[0].lives = BOSS_LIVES; spawnBoss(); }
   // set up the HUD views
   buildViews();
   humans.forEach(h => buildViewmodel(h.hi, h.team, h.outfit, heldId(h)));
-  updateScoreHUD();
+  updateScoreHUD(); if (game === 'boss') updateLives();
 }
 
 // =====================================================================
@@ -2328,7 +2353,7 @@ function buildViews() {
         <div class="post t"></div><div class="post b"></div><div class="post l"></div><div class="post r"></div><div class="dot"></div><div class="thermTag">🔥 THERMAL</div></div></div>
       <div class="cross"></div><div class="hitmark">SPLAT! +1</div>
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
-      <div class="kills">Splats: <span>0</span></div>
+      <div class="kills">Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div>' : ''}
       <div class="taskbar">${h.slots.map((it, k) => `<div class="slot ${it ? '' : 'empty'} ${it && it.nade ? 'nade' : ''}"><span class="key">${duo && i === 1 ? '7890'[k] : k + 1}</span>${it ? `<img src="${itemPicture(it.id, h.team)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
       <div class="hint hidden"></div><div class="flagNote hidden"></div>
       <div class="out"><img src="${splatImg[1 - h.team]}"><div class="outText"><b>SPLAT!</b><span></span></div></div>`;
@@ -2336,7 +2361,7 @@ function buildViews() {
     views.push({
       el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
-      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.slot')], cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
+      hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.slot')], lives: v.querySelector('.lives'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
     });
   });
 }
@@ -2467,6 +2492,12 @@ function findLock(p, ox, oy, oz, dx, dy, dz) {
     const cs = (vx * dx + vy * dy + vz * dz) / d;
     if (cs > bestCos) { bestCos = cs; best = pl; }
   }
+  if (boss && boss.alive && boss.team !== p.team) {
+    _lockS.center.set(boss.pos.x, boss.pos.y + boss.aimY, boss.pos.z); _lockS.radius = 2;
+    const vx = boss.pos.x - ox, vy = boss.pos.y + boss.aimY - oy, vz = boss.pos.z - oz, d = Math.hypot(vx, vy, vz);
+    if (_frus.intersectsSphere(_lockS) && d < 90 && losClear(ox, oy, oz, boss.pos.x, boss.pos.y + boss.aimY, boss.pos.z)) { const cs = (vx * dx + vy * dy + vz * dz) / d; if (cs > bestCos) best = boss; }
+    _lockS.radius = 0.3;
+  }
   return best;
 }
 function fire(p, dx, dy, dz, extra = false) {
@@ -2475,7 +2506,7 @@ function fire(p, dx, dy, dz, extra = false) {
   const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 * (1 - (p.zoom || 0)) : 1.35); // scoped: shoots exactly at the dot
   const lock = g.lock && p.human ? findLock(p, p.pos.x, oy, p.pos.z, dx, dy, dz) : null;
   if (lock) { // fire straight at them
-    dx = lock.pos.x - p.pos.x; dy = lock.pos.y + 1.15 - 0.5 * (lock.crouch || 0) - oy; dz = lock.pos.z - p.pos.z;
+    dx = lock.pos.x - p.pos.x; dy = lock.pos.y + (lock.aimY || 1.15) - 0.5 * (lock.crouch || 0) - oy; dz = lock.pos.z - p.pos.z;
     len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
   }
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
@@ -2509,6 +2540,10 @@ function splatPlayer(victim, shooter) {
   if (shooter.human && state !== 'menu') {
     sfx.ding();
     const v = views[humans.indexOf(shooter)]; if (v) { v.hit.classList.add('show'); v.hitT = 0.6; }
+  }
+  if (victim.human && game === 'boss') {
+    victim.lives--; updateLives();
+    if (victim.lives <= 0) { victim.respawnT = 1e9; setTimeout(() => { if (game === 'boss' && state === 'playing') bossEnd(false); }, 2200); }
   }
   if (victim.human) {
     sfx.out();
@@ -2654,9 +2689,10 @@ function updateNades(dt) {
     // Hunter Seeker: fly to the closest enemy
     if (n.homing && !boom) {
       if (!g.target || !g.target.alive) { let best = 1e9; g.target = null;
-        for (const pl of players) { if (!pl.alive || pl.team === g.team) continue; const d = Math.hypot(pl.pos.x - g.pos.x, pl.pos.z - g.pos.z); if (d < best) { best = d; g.target = pl; } } }
+        for (const pl of players) { if (!pl.alive || pl.team === g.team) continue; const d = Math.hypot(pl.pos.x - g.pos.x, pl.pos.z - g.pos.z); if (d < best) { best = d; g.target = pl; } }
+        if (boss && boss.alive && boss.team !== g.team && Math.hypot(boss.pos.x - g.pos.x, boss.pos.z - g.pos.z) < best) g.target = boss; }
       if (g.target) {
-        _np.set(g.target.pos.x - g.pos.x, g.target.pos.y + 1.1 - g.pos.y, g.target.pos.z - g.pos.z);
+        _np.set(g.target.pos.x - g.pos.x, g.target.pos.y + (g.target.aimY || 1.1) - g.pos.y, g.target.pos.z - g.pos.z);
         const d = _np.length();
         _np.normalize().multiplyScalar(Math.min(17, 9 + g.t * 6));
         g.vel.lerp(_np, Math.min(1, dt * 4));
@@ -2688,6 +2724,7 @@ function updateNades(dt) {
         if (!n.homing) g.vel.y -= NADE_G * sdt;
         g.pos.addScaledVector(g.vel, sdt);
         g.pos.x = clamp(g.pos.x, -AX + 0.2, AX - 0.2); g.pos.z = clamp(g.pos.z, -AZ + 0.2, AZ - 0.2);
+        if (boss && g.team !== boss.team && bossHit(g.pos, 0.2)) { boom = true; break; }
         const hitPl = nadeHitsPlayer(g);
         if (hitPl && (n.fuse === 0 || n.homing || n.storm || n.chain || n.party)) { boom = true; break; }
         if (hitPl && !n.mine) { g.vel.x *= -0.08; g.vel.z *= -0.08; g.vel.y = Math.min(g.vel.y, 0); g.pos.copy(g.prev); } // bonk! drops at their feet
@@ -2724,7 +2761,7 @@ function detonate(g) {
   if (n.shock) { [2.5, 4.5, 6.5].forEach((r, k) => nadeEvents.push({ t: k * 0.16, fn: () => explode(o, x, y, z, r, n) })); return; }
   explode(o, x, y, z, n.r, n);
   if (n.double) nadeEvents.push({ t: 0.9, fn: () => explode(o, x, y, z, n.r, n) });
-  const kid = { id: n.id + '_kid', r: 1.8, fuse: 0.55, bounce: 0.3, shape: 'mini', color: n.color };
+  const kid = { id: n.id + '_kid', r: 1.8, fuse: 0.55, bounce: 0.3, shape: 'mini', color: n.color, dmg: blastDmg(n) };
   if (n.cluster) for (let k = 0; k < n.cluster; k++) { const a = k / n.cluster * Math.PI * 2;
     launchNade(o, n, a, 0.9, 6, new THREE.Vector3(x, y + 0.2, z), { ...kid, fuse: rand(0.45, 0.8) }); }
   if (n.airburst) for (let k = 0; k < n.airburst; k++) { const a = k / n.airburst * Math.PI * 2 + rand(-0.3, 0.3);
@@ -2771,6 +2808,7 @@ function explode(owner, x, y, z, R, n) {
   if (n.party) for (let k = 0; k < 4; k++) burst(x, y + 0.3, z, team, 14, 6 + R, confettiMats[(Math.random() * confettiMats.length) | 0]);
   if (n.frost) burst(x, y, z, team, 30, 5 + R, iceMat);
   sfx.boom(volAt(x, z) * Math.min(1.4, 0.6 + R / 5));
+  bossBlast(x, y, z, R, n, team);
   // splat enemies caught in the blast (walls protect you)
   for (const pl of players) {
     if (!pl.alive || pl.team === team) continue;
@@ -2781,6 +2819,280 @@ function explode(owner, x, y, z, R, n) {
       else splatPlayer(pl, owner);
     } else if (n.frost && d < R * 2.2) { pl.slowT = 3; burst(pl.pos.x, pl.pos.y + 1.2, pl.pos.z, team, 8, 2, iceMat); }
   }
+}
+
+// =====================================================================
+//  BOSS FIGHT: MEGA BOT, a giant paint robot with 5,000 HP. Once a week. Win = admin for 5 hours.
+// =====================================================================
+const BOSS_HP = 5000, BOSS_LIVES = 3, WEEK = 7 * 24 * 3600e3, ADMIN_REWARD = 5 * 3600e3;
+let boss = null, bossRing = null;
+const lsGet = (k, d = 0) => { try { return Number(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const bossLockLeft = () => Math.max(0, lsGet('paintballBossLast') + WEEK - Date.now());
+const adminLeft = () => Math.max(0, lsGet('paintballAdminUntil') - Date.now());
+const fmtLeft = ms => { const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm}m`; };
+const BOSS_BOMB = { id: 'boss_bomb', r: 3, fuse: 1.4, bounce: .3, shape: 'spiky', color: 0x2a2a2a, dmg: 0 };
+
+function makeBossMesh() {
+  const g = new THREE.Group(), mats = [];
+  const M = (c, r, m, x = {}) => { const mt = std(c, r, m, x); mats.push(mt); return mt; };
+  const metal = M(0x3a3f4a, 0.42, 0.85), plate = M(0x6a717e, 0.5, 0.7), red = M(TEAMS[1].mat, 0.35, 0.4), dark = M(0x16181d, 0.6, 0.5);
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff3030 }), glass = std(0xbfd6ff, 0.05, 0.1, { transparent: true, opacity: 0.35 });
+  const paint = std(TEAMS[1].mat, 0.2, 0, { emissive: TEAMS[1].mat, emissiveIntensity: 0.25 });
+  const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m; };
+  const box = (w, h, d, r = 0.08) => roundedBoxGeo(w, h, d, r, 2), cyl = (a, b, h, s = 20) => new THREE.CylinderGeometry(a, b, h, s);
+  // legs (pivot at the hip so they can swing)
+  const legs = [-1, 1].map(s => {
+    const L = new THREE.Group(); L.position.set(s * 0.85, 3.05, 0); g.add(L);
+    add(L, box(0.75, 1.35, 0.8), plate, 0, -0.7, 0);
+    add(L, new THREE.SphereGeometry(0.42, 16, 12), metal, 0, -1.45, 0);
+    add(L, cyl(0.42, 0.5, 1.25), metal, 0, -2.1, 0);
+    add(L, box(0.5, 0.9, 0.3), red, 0, -2.0, -0.42);
+    add(L, box(1.0, 0.35, 1.55, 0.1), dark, 0, -2.88, -0.2);
+    for (const t of [-0.32, 0, 0.32]) add(L, box(0.24, 0.22, 0.3, 0.05), metal, t, -2.9, -1.0);
+    return L;
+  });
+  add(g, box(2.3, 0.6, 1.2), metal, 0, 3.15, 0);
+  // body (turns + bobs)
+  const body = new THREE.Group(); body.position.y = 3.4; g.add(body);
+  add(body, box(2.9, 2.3, 1.9, 0.2), plate, 0, 1.25, 0);
+  add(body, box(2.2, 1.5, 0.2, 0.1), dark, 0, 1.3, -0.95);
+  for (const s of [-1, 1]) add(body, box(0.25, 1.6, 0.08, 0.04), red, s * 0.85, 1.3, -1.06);
+  const core = add(body, cyl(0.42, 0.42, 0.12, 28), glow, 0, 1.35, -1.06, Math.PI / 2);
+  add(body, new THREE.TorusGeometry(0.46, 0.06, 8, 28), metal, 0, 1.35, -1.1);
+  for (const s of [-1, 1]) { // paint tanks on the back
+    add(body, cyl(0.38, 0.38, 1.7), glass, s * 0.65, 1.35, 1.15);
+    add(body, cyl(0.32, 0.32, 1.2), paint, s * 0.65, 1.15, 1.15);
+    for (const y of [0.45, 2.25]) add(body, cyl(0.4, 0.4, 0.12), metal, s * 0.65, y, 1.15);
+  }
+  // head
+  add(body, cyl(0.35, 0.45, 0.4), metal, 0, 2.55, 0);
+  add(body, box(1.2, 0.85, 1.0, 0.15), plate, 0, 3.05, 0);
+  add(body, box(1.0, 0.36, 0.1, 0.06), dark, 0, 3.08, -0.5);
+  const eyes = [-1, 1].map(s => add(body, box(0.26, 0.12, 0.05, 0.03), glow, s * 0.24, 3.1, -0.56));
+  add(body, cyl(0.03, 0.03, 0.7, 8), metal, 0.35, 3.75, 0.1);
+  add(body, new THREE.SphereGeometry(0.09, 10, 8), glow, 0.35, 4.12, 0.1);
+  // arms with paint cannons (pivot at the shoulder so they can aim)
+  const arms = [-1, 1].map(s => {
+    add(body, new THREE.SphereGeometry(0.62, 18, 14), metal, s * 1.75, 2.1, 0);
+    add(body, box(0.9, 0.35, 1.1, 0.12), red, s * 1.8, 2.65, 0);
+    const A = new THREE.Group(); A.position.set(s * 1.9, 2.0, 0); body.add(A);
+    add(A, cyl(0.3, 0.3, 1.1), plate, 0, -0.6, 0);
+    add(A, new THREE.SphereGeometry(0.36, 14, 10), metal, 0, -1.2, 0);
+    add(A, cyl(0.48, 0.42, 1.7, 22), metal, 0, -1.2, -0.75, Math.PI / 2);
+    add(A, cyl(0.5, 0.5, 0.25, 22), red, 0, -1.2, -0.2, Math.PI / 2);
+    for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; add(A, cyl(0.1, 0.1, 0.5, 10), dark, Math.cos(a) * 0.22, -1.2 + Math.sin(a) * 0.22, -1.75, Math.PI / 2); }
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, -1.2, -2.05); A.add(muzzle);
+    A.userData.muzzle = muzzle; return A;
+  });
+  // paint drips
+  for (let k = 0; k < 9; k++) add(body, new THREE.SphereGeometry(rand(0.08, 0.16), 8, 6), paint, rand(-1.3, 1.3), rand(0.3, 2.2), -0.97 + rand(-0.02, 0.02)).scale.set(1, rand(1.5, 3), 0.4);
+  g.traverse(o => o.layers.set(0));
+  return { g, legs, body, arms, core, eyes, mats };
+}
+
+function spawnBoss() {
+  const m = makeBossMesh(); scene.add(m.g);
+  boss = { ...m, mesh: m.g, team: 1, name: 'MEGA BOT', human: false, alive: true, kills: 0, deaths: 0, aimY: 4.6,
+    pos: new THREE.Vector3(22, 0, 0), vel: new THREE.Vector3(), yaw: Math.PI / 2, hp: BOSS_HP, t: 0, walkT: 0, flash: 0, deadT: 0,
+    cd: { volley: 3, bomb: 6, stomp: 11, minion: 14 }, act: null, actT: 0, strafe: 1, strafeT: 0, minions: [], gun: GUNS[0] };
+  boss.mesh.position.copy(boss.pos); boss.mesh.rotation.y = boss.yaw;
+  updateBossBar();
+}
+function removeBoss() {
+  if (boss) { scene.remove(boss.mesh); for (const m of boss.minions) if (players.includes(m)) { scene.remove(m.mesh); players.splice(players.indexOf(m), 1); } }
+  boss = null;
+  if (bossRing) { scene.remove(bossRing); bossRing.geometry.dispose(); bossRing = null; }
+}
+// Is this point inside the robot? (checks a few boxes around its legs, body, arms and head)
+const _bl = new THREE.Vector3();
+const BOSS_BOXES = [[-1.45, 1.45, 0, 3.1, -1, 0.8], [-1.6, 1.6, 3.0, 5.9, -1.1, 1.6], [-2.5, -1.3, 3.6, 5.9, -2.2, 0.6], [1.3, 2.5, 3.6, 5.9, -2.2, 0.6], [-0.7, 0.7, 5.9, 7.1, -0.7, 0.6]];
+function bossHit(p, pad = 0) {
+  if (!boss || !boss.alive) return false;
+  const dx = p.x - boss.pos.x, dz = p.z - boss.pos.z; if (dx * dx + dz * dz > 16) return false;
+  const c = Math.cos(boss.yaw), s = Math.sin(boss.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c, ly = p.y - boss.pos.y;
+  return BOSS_BOXES.some(b => lx > b[0] - pad && lx < b[1] + pad && ly > b[2] - pad && ly < b[3] + pad && lz > b[4] - pad && lz < b[5] + pad);
+}
+function hurtBoss(dmg, x, y, z) {
+  if (!boss || !boss.alive || dmg <= 0) return;
+  boss.hp = Math.max(0, boss.hp - dmg); boss.flash = Math.min(1, boss.flash + (dmg > 5 ? 1 : 0.35));
+  if (x !== undefined) burst(x, y, z, 0, dmg > 5 ? 14 : 3, dmg > 5 ? 5 : 2);
+  if (dmg > 5) sfx.clang(1);
+  updateBossBar();
+  if (boss.hp <= 0) killBoss();
+}
+// how much a grenade blast hurts the boss: 25 (cheapest) up to 150 (Hunter Seeker), split between multi-blast grenades
+function blastDmg(n) {
+  if (n.dmg !== undefined) return n.dmg;
+  if (!n.price) return 0;
+  const total = 25 + 125 * (n.price - 500) / 14500;
+  const parts = n.double ? 2 : n.shock ? 3 : n.triple ? 3 : n.storm ? n.storm + 1 : n.cluster ? n.cluster + 1 : n.airburst ? n.airburst + 1 : 1;
+  return total / parts;
+}
+function bossBlast(x, y, z, R, n, team) {   // called from every explosion
+  if (!boss || !boss.alive || team === boss.team) return;
+  const d = Math.max(0, Math.hypot(x - boss.pos.x, z - boss.pos.z) - 1.6), dy = Math.max(0, boss.pos.y - y, y - (boss.pos.y + 7));
+  if (Math.hypot(d, dy) < R) hurtBoss(blastDmg(n), x, y, z);
+}
+function killBoss() {
+  boss.alive = false; boss.deadT = 0; boss.act = null;
+  showBanner('MEGA BOT IS GOING DOWN!', '#ffd84a'); sfx.boom(1.4);
+  for (const m of boss.minions) if (m.alive) { m.alive = false; m.respawnT = 1e9; m.deathT = 0; m.fallSide = 0; m.fallBack = 1; burst(m.pos.x, m.pos.y + 1, m.pos.z, 0, 12, 4); }
+  if (bossRing) { scene.remove(bossRing); bossRing.geometry.dispose(); bossRing = null; }
+  setTimeout(() => { if (game === 'boss' && state === 'playing') bossEnd(true); }, 3600);
+}
+function bossFire(arm, target, n, spread) {   // a wave of paintballs from one cannon
+  const mz = arm.userData.muzzle.getWorldPosition(new THREE.Vector3());
+  const speed = 30, tx = target.pos.x + target.vel.x * 0.4, tz = target.pos.z + target.vel.z * 0.4, ty = target.pos.y + 1.1;
+  const dx = tx - mz.x, dz = tz - mz.z, flat = Math.hypot(dx, dz) || 1, t = flat / speed, base = Math.atan2(dx, dz);
+  const vy = (ty - mz.y + 0.5 * GRAVITY * t * t) / t;
+  for (let k = 0; k < n; k++) {
+    const a = base + (n === 1 ? 0 : (k / (n - 1) - 0.5) * spread) + rand(-0.02, 0.02);
+    const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
+    m.material = ballMats[1]; m.visible = true; m.scale.setScalar(1.7);
+    const b = { mesh: m, owner: boss, team: 1, life: 3, speed, drop: 1, big: 0.15, seek: 0, target: null, lockX: 0, lockZ: 0,
+      pos: mz.clone(), vel: new THREE.Vector3(Math.sin(a) * speed, vy + rand(-0.4, 0.4), Math.cos(a) * speed), prev: new THREE.Vector3() };
+    m.position.copy(b.pos); balls.push(b);
+  }
+  sfx.shoot(volAt(mz.x, mz.z) * 1.3); burst(mz.x, mz.y, mz.z, 1, 6, 3);
+}
+function bossBomb(target) {   // lob a paint bomb so it lands near you
+  const from = boss.arms[0].userData.muzzle.getWorldPosition(new THREE.Vector3()); from.y += 0.5;
+  const tx = target.pos.x + rand(-3, 3), tz = target.pos.z + rand(-3, 3), T = rand(1.0, 1.4);
+  const mesh = makeNadeMesh(BOSS_BOMB, 1); mesh.scale.multiplyScalar(2.2); mesh.position.copy(from); scene.add(mesh);
+  const vel = new THREE.Vector3((tx - from.x) / T, (0 - from.y + 0.5 * NADE_G * T * T) / T, (tz - from.z) / T);
+  nades.push({ n: BOSS_BOMB, owner: boss, team: 1, mesh, pos: from, vel, prev: from.clone(), t: 0, stuck: false, rest: false, armed: 0, maxT: 6, target: null, pullT: 0 });
+  sfx.toss();
+}
+function bossMinions(k) {
+  for (let i = 0; i < k; i++) {
+    const p = makePlayer(1, ['Bolt', 'Gizmo', 'Sprocket', 'Widget', 'Rivet', 'Cog'][(Math.random() * 6) | 0], -1, 'operator', 'carbon');
+    const a = rand(0, 7); placeAt(p, { x: clamp(boss.pos.x + Math.cos(a) * 4, -AX + 3, AX - 3), z: clamp(boss.pos.z + Math.sin(a) * 4, -AZ + 3, AZ - 3) });
+    p.protect = 0.5; p.bot.role = 'attack'; p.minion = true; players.push(p); boss.minions.push(p);
+    burst(p.pos.x, 1, p.pos.z, 1, 16, 5);
+  }
+  announce(`${nameTxt(boss)} called in backup!`);
+}
+function updateBoss(dt) {
+  if (!boss) return;
+  const B = boss; B.t += dt;
+  // hit flash: the whole robot glows white for a moment
+  B.flash = Math.max(0, B.flash - dt * 4);
+  for (const m of B.mats) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = B.flash * 0.8; }
+  // clean up splatted minions
+  for (let i = B.minions.length - 1; i >= 0; i--) { const m = B.minions[i];
+    if (!m.alive) { m.respawnT = 1e9; if ((m.deathT || 0) > 2.6) { scene.remove(m.mesh); const j = players.indexOf(m); if (j >= 0) players.splice(j, 1); B.minions.splice(i, 1); } } }
+  if (!B.alive) {   // falling apart
+    B.deadT += dt;
+    if (Math.random() < dt * 8) { const x = B.pos.x + rand(-2, 2), z = B.pos.z + rand(-2, 2), y = rand(1, 6);
+      burst(x, y, z, 0, 16, 6); burst(x, y, z, 1, 10, 5); if (Math.random() < 0.4) sfx.boom(volAt(x, z) * 0.7); }
+    B.mesh.rotation.z = Math.min(1.5, B.deadT * B.deadT * 0.35); B.mesh.position.y = -Math.max(0, B.deadT - 1.5) * 0.8;
+    B.core.visible = B.eyes[0].visible = B.eyes[1].visible = Math.floor(B.deadT * 10) % 2 === 0;
+    return;
+  }
+  const tgt = humans[0] && humans[0].alive ? humans[0] : null;
+  const rage = B.hp < BOSS_HP * 0.5 ? (B.hp < BOSS_HP * 0.25 ? 1.7 : 1.35) : 1;
+  for (const e of B.eyes) e.material.color.setHex(rage > 1 ? 0xffe14d : 0xff3030);
+  // turn to face you
+  if (tgt) {
+    const want = Math.atan2(-(tgt.pos.x - B.pos.x), -(tgt.pos.z - B.pos.z));
+    let d = want - B.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    B.yaw += clamp(d, -1.6 * dt, 1.6 * dt);
+  }
+  // walk: get closer if far, back off if too close, otherwise sidestep
+  let mx = 0, mz = 0;
+  if (tgt && B.act !== 'stomp') {
+    const dx = tgt.pos.x - B.pos.x, dz = tgt.pos.z - B.pos.z, d = Math.hypot(dx, dz) || 1;
+    B.strafeT -= dt; if (B.strafeT <= 0) { B.strafe = Math.random() < 0.5 ? -1 : 1; B.strafeT = rand(2, 4); }
+    const toward = d > 20 ? 1 : d < 11 ? -0.7 : 0;
+    mx = dx / d * toward + (-dz / d) * B.strafe * 0.6; mz = dz / d * toward + (dx / d) * B.strafe * 0.6;
+  }
+  const spd = 2.4 * (rage > 1 ? 1.2 : 1);
+  B.vel.x += (mx * spd - B.vel.x) * Math.min(1, dt * 3); B.vel.z += (mz * spd - B.vel.z) * Math.min(1, dt * 3);
+  B.pos.x = clamp(B.pos.x + B.vel.x * dt, -AX + 6, AX - 6); B.pos.z = clamp(B.pos.z + B.vel.z * dt, -AZ + 6, AZ - 6);
+  const moving = Math.hypot(B.vel.x, B.vel.z); B.walkT += moving * dt * 1.3;
+  B.legs.forEach((L, i) => { L.rotation.x = Math.sin(B.walkT + i * Math.PI) * 0.35 * Math.min(1, moving / 1.5); });
+  B.body.position.y = 3.4 + Math.abs(Math.sin(B.walkT)) * 0.12;
+  if (Math.floor(B.walkT / Math.PI) !== B.lastStep) { B.lastStep = Math.floor(B.walkT / Math.PI); if (moving > 0.5) sfx.stompStep(volAt(B.pos.x, B.pos.z)); }
+  // push you out of its feet
+  for (const p of players) { const dx = p.pos.x - B.pos.x, dz = p.pos.z - B.pos.z, d = Math.hypot(dx, dz);
+    if (d < 1.9 && d > 0.01 && p.pos.y < 3) { p.pos.x = B.pos.x + dx / d * 1.9; p.pos.z = B.pos.z + dz / d * 1.9; } }
+  // aim the cannons at you
+  const aimP = tgt ? -Math.atan2(tgt.pos.y + 1.1 - (B.pos.y + 4.2), Math.hypot(tgt.pos.x - B.pos.x, tgt.pos.z - B.pos.z)) : 0;
+  B.arms.forEach(A => { A.rotation.x += ((B.act === 'bomb' ? -1.2 : aimP) - A.rotation.x) * Math.min(1, dt * 6); });
+  B.core.scale.setScalar(1 + Math.sin(B.t * (rage > 1 ? 10 : 4)) * 0.12);
+  // attacks
+  if (state === 'playing' && tgt) for (const k in B.cd) B.cd[k] -= dt * rage;
+  if (B.act) {
+    B.actT += dt;
+    if (B.act === 'volley') {   // 3 waves, left-right-left
+      const wave = Math.floor(B.actT / 0.4);
+      if (wave !== B.wave && wave < 3 && tgt) { B.wave = wave; bossFire(B.arms[wave % 2], tgt, rage > 1.5 ? 13 : rage > 1 ? 11 : 9, 0.55); }
+      if (B.actT > 1.3) B.act = null;
+    } else if (B.act === 'bomb') {
+      const k = Math.floor((B.actT - 0.4) / 0.3);
+      if (B.actT > 0.4 && k !== B.wave && k < (rage > 1 ? 5 : 3) && tgt) { B.wave = k; bossBomb(tgt); }
+      if (B.actT > 2) B.act = null;
+    } else if (B.act === 'stomp') {   // crouch, jump, SLAM: a ring of paint rolls outward. Roll or slide over it!
+      const k = B.actT;
+      B.body.position.y = 3.4 - (k < 0.8 ? k / 0.8 * 0.6 : 0) + (k > 0.8 && k < 1.2 ? Math.sin((k - 0.8) / 0.4 * Math.PI) * 1.5 : 0);
+      if (k > 1.2 && !B.slammed) {
+        B.slammed = true; sfx.boom(volAt(B.pos.x, B.pos.z) * 1.5); burst(B.pos.x, 0.3, B.pos.z, 1, 40, 9, dustMat);
+        bossRing = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.4, 72), new THREE.MeshBasicMaterial({ color: TEAMS[1].color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+        bossRing.rotation.x = -Math.PI / 2; bossRing.position.set(B.pos.x, 0.12, B.pos.z); bossRing.userData = { R: 2, hit: new Set() }; scene.add(bossRing);
+      }
+      if (k > 1.6) B.act = null;
+    }
+  } else if (tgt && state === 'playing') {
+    const d = Math.hypot(tgt.pos.x - B.pos.x, tgt.pos.z - B.pos.z);
+    if (B.cd.minion <= 0) { B.cd.minion = 24; if (B.minions.filter(m => m.alive).length < (rage > 1 ? 4 : 3)) bossMinions(2); }
+    else if (B.cd.stomp <= 0 && d < 26) { B.cd.stomp = 12; B.act = 'stomp'; B.actT = 0; B.slammed = false; announce(`${nameTxt(B)} is about to STOMP. Roll or slide (C) over the shockwave!`); }
+    else if (B.cd.bomb <= 0) { B.cd.bomb = 7; B.act = 'bomb'; B.actT = 0; B.wave = -1; }
+    else if (B.cd.volley <= 0) { B.cd.volley = 3.6; B.act = 'volley'; B.actT = 0; B.wave = -1; }
+  }
+  // the stomp shockwave
+  if (bossRing) {
+    const u = bossRing.userData; u.R += dt * 13;
+    bossRing.geometry.dispose(); bossRing.geometry = new THREE.RingGeometry(Math.max(0.1, u.R - 0.45), u.R + 0.45, 96);
+    bossRing.material.opacity = 0.85 * Math.max(0, 1 - u.R / 38);
+    for (const p of players) {
+      if (!p.alive || p.team === B.team || u.hit.has(p)) continue;
+      const d = Math.hypot(p.pos.x - bossRing.position.x, p.pos.z - bossRing.position.z);
+      if (Math.abs(d - u.R) < 0.6) { u.hit.add(p); if (!p.move && p.pos.y < 0.6 && p.protect <= 0) splatPlayer(p, B); }
+    }
+    if (u.R > 38) { scene.remove(bossRing); bossRing.geometry.dispose(); bossRing = null; }
+  }
+  B.mesh.position.copy(B.pos); B.mesh.rotation.y = B.yaw;
+}
+function updateBossBar() {
+  if (!boss) return;
+  const f = boss.hp / BOSS_HP;
+  $('bossFill').style.width = (f * 100).toFixed(2) + '%';
+  $('bossFill').classList.toggle('rage', f < 0.5);
+  $('bossHpTxt').textContent = `${Math.ceil(boss.hp).toLocaleString()} / ${BOSS_HP.toLocaleString()} HP`;
+}
+function updateLives() { const h = humans[0], v = views[0]; if (!h || !v || !v.lives) return;
+  v.lives.innerHTML = Array.from({ length: BOSS_LIVES }, (_, k) => `<span class="${k < h.lives ? '' : 'gone'}">❤️</span>`).join(''); }
+function bossEnd(won) {
+  if (state === 'over') return;
+  state = 'over'; sfx.whistle();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const h = humans[0], rt = $('resultText');
+  rt.textContent = won ? 'BOSS DEFEATED!' : 'MEGA BOT WINS!';
+  rt.style.color = won ? '#ffd84a' : TEAMS[1].css;
+  const dealt = BOSS_HP - Math.ceil(boss ? boss.hp : 0);
+  $('finalScore').innerHTML = won ? '👑 You get ADMIN for 5 hours!' : `You knocked off <b>${dealt.toLocaleString()}</b> of ${BOSS_HP.toLocaleString()} HP. Come back in ${fmtLeft(bossLockLeft())}!`;
+  if (won) lsSet('paintballAdminUntil', Date.now() + ADMIN_REWARD);
+  const kp = h.kills * PTS.kill, before = getPoints(0), after = before + kp; savePoints(0, after);
+  $('pointsBox').classList.remove('two');
+  $('pointsBox').innerHTML = `<div class="ptsCard"><h3>BOSS FIGHT</h3>
+    <div class="ln"><span>🤖 Damage to MEGA BOT</span><b>${dealt.toLocaleString()}</b></div>
+    <div class="ln"><span>💥 ${h.kills} minion splat${h.kills === 1 ? '' : 's'} × ${PTS.kill}</span><b>+${kp}</b></div>
+    <div class="ln ${won ? '' : 'off'}"><span>👑 Admin for 5 hours</span><b>${won ? 'UNLOCKED' : '—'}</b></div>
+    <div class="tot"><span>TOTAL</span><span>⭐ <span class="n" id="ptsTot0">${before.toLocaleString()}</span></span></div></div>`;
+  $('teamsList').innerHTML = ''; $('againBtn').classList.add('hidden');
+  setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden'); setTimeout(() => countUp($('ptsTot0'), before, after), 450); } }, 1200);
 }
 
 // Heat-seeking: the ball locks onto the closest enemy in front of it and curves toward them
@@ -2807,7 +3119,7 @@ const LOCK_RANGE = 1;
 function followLock(b) {
   const t = b.target;
   if (!t.alive || Math.hypot(t.pos.x - b.lockX, t.pos.z - b.lockZ) > LOCK_RANGE) { b.target = null; return; } // dodged it: lock broken
-  _seek.set(t.pos.x - b.pos.x, t.pos.y + 1.15 - 0.5 * (t.crouch || 0) - b.pos.y, t.pos.z - b.pos.z);
+  _seek.set(t.pos.x - b.pos.x, t.pos.y + (t.aimY || 1.15) - 0.5 * (t.crouch || 0) - b.pos.y, t.pos.z - b.pos.z);
   if (_seek.dot(b.vel) <= 0) { b.target = null; return; }   // already flew past them
   b.vel.copy(_seek.normalize()).multiplyScalar(b.speed);
 }
@@ -2824,6 +3136,7 @@ function updateBalls(dt) {
       const p = b.pos;
       if (p.y <= 0) { addSplat(p.x, 0, p.z, 0, 1, 0, b.team, rand(0.7, 1.2)); sfx.splat(volAt(p.x, p.z) * 0.5); dead = true; break; }
       if (Math.abs(p.x) > AX + 3 || Math.abs(p.z) > AZ + 3) { dead = true; break; }
+      if (boss && b.team !== boss.team && bossHit(p)) { hurtBoss(1, p.x, p.y, p.z); dead = true; break; }   // 1 hit = 1 HP
       const o = insideObstacle(p);
       if (o) { splatOnObstacle(o, b); dead = true; break; }
       for (const pl of players) {
@@ -3252,11 +3565,17 @@ function separatePlayers() {
 //  MATCH FLOW
 // =====================================================================
 function startMatch() {
+  const isBoss = settings.game === 'boss';
+  if (isBoss) {   // once a week!
+    if (bossLockLeft() > 0) { initAudio(); sfx.beep(false); return; }
+    lsSet('paintballBossLast', Date.now()); renderControls();
+  }
   initAudio();
-  setupMatch(settings);
+  setupMatch(isBoss ? { ...settings, mode: 'solo', size: 1, map: 'arena' } : settings);
   state = 'countdown'; countdownT = 3.5; lastBeep = -1;
   $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('pause').classList.add('hidden');
   hudEl.classList.remove('hidden'); $('countdown').classList.remove('hidden');
+  if (isBoss) showBanner('MEGA BOT', TEAMS[1].css);
   lockPointer();
 }
 // ---------- POINTS: 10 per splat, 50 for a team win, 75 for the most splats. Saved on this computer, they keep adding up ----------
@@ -3265,8 +3584,11 @@ function getPoints(i) { try { return Number(localStorage.getItem('paintballPoint
 function savePoints(i, n) { ptsMem[i] = n; try { localStorage.setItem('paintballPoints' + i, n); } catch (e) {} }
 function renderPoints() {
   const duo = settings.mode === 'duo';
-  $('ptsBox').innerHTML = (duo ? [0, 1] : [0]).map(i => `<div class="ptsBadge">${duo ? `<small>P${i + 1}</small>` : ''}⭐ ${getPoints(i).toLocaleString()}</div>`).join('');
+  const left = adminLeft();
+  $('ptsBox').innerHTML = (duo ? [0, 1] : [0]).map(i => `<div class="ptsBadge">${duo ? `<small>P${i + 1}</small>` : ''}⭐ ${getPoints(i).toLocaleString()}</div>`).join('')
+    + (left > 0 ? `<div class="ptsBadge admin" title="Admin from beating the boss">👑 Admin · ${fmtLeft(left)}</div>` : '');
 }
+
 function countUp(el, from, to, ms = 1400) {   // makes the total tick up like a slot machine
   const t0 = performance.now();
   const step = now => { const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
@@ -3274,7 +3596,7 @@ function countUp(el, from, to, ms = 1400) {   // makes the total tick up like a 
   requestAnimationFrame(step);
 }
 function endMatch() {
-  state = 'over'; sfx.whistle();
+  state = 'over'; sfx.whistle(); $('againBtn').classList.remove('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
   $('countdown').classList.add('hidden');
   const w = score[0] > score[1] ? 0 : score[1] > score[0] ? 1 : -1;
@@ -3398,7 +3720,13 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
 function renderControls() {
   refreshOutfitButtons(); refreshGunButtons(); renderPoints();
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
-  $('rules').innerHTML = settings.game === 'ctf'
+  const bossMode = settings.game === 'boss', lock = bossLockLeft();
+  ['rowMap', 'rowPlayers', 'rowTeams', 'rowTime'].forEach(id => $(id).style.display = bossMode ? 'none' : '');
+  $('startBtn').textContent = bossMode ? (lock > 0 ? `🔒 BOSS RETURNS IN ${fmtLeft(lock).toUpperCase()}` : '⚔️ FIGHT THE BOSS!') : 'START!';
+  $('startBtn').classList.toggle('locked', bossMode && lock > 0);
+  $('rules').innerHTML = bossMode
+    ? `<b>🤖 Boss Fight:</b> take down <b>MEGA BOT</b>, a giant paint robot with <b>5,000 HP</b>. Every paintball = 1 hit, grenades hit harder. It shoots paint waves, throws bombs, calls in backup and STOMPS (roll or slide over the shockwave!). You get <b>3 lives</b>. Win = <b>👑 admin for 5 hours</b>. Only <b>once a week</b>. ${lock > 0 ? `<br>🔒 Next fight in <b>${fmtLeft(lock)}</b>.` : '<br>✅ Ready to fight!'}`
+    : settings.game === 'ctf'
     ? `<b>🚩 Capture the Flag:</b> run to the other team's base, grab their flag and bring it back to yours. Your own flag has to be home to score. First to <b>${CAPS_TO_WIN}</b> wins! Flag carriers run faster but can't shoot.`
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
   $('controls').innerHTML = settings.mode === 'solo'
@@ -3452,14 +3780,14 @@ let shopSlot = 0, shopCat = 'gun';
 function refreshGunButtons() {   // the Loadout row in the menu: little pictures of your taskbar
   const duo = settings.mode === 'duo';
   [0, 1].forEach(i => {
-    const a = armory(i), tiles = a.slots.map((id, k) => k === 3 && !a.slot4 ? `<span class="mini lock">🔒</span>`
+    const a = armory(i), tiles = a.slots.map((id, k) => k === 3 && !hasSlot4(a) ? `<span class="mini lock">🔒</span>`
       : id ? `<span class="mini"><img src="${itemPicture(id, i)}" alt=""></span>` : `<span class="mini"></span>`).join('');
     $('gunBtn' + i).querySelector('.minis').innerHTML = (duo ? `<b>P${i + 1}</b>` : '') + tiles;
   });
   $('gunBtn1').style.display = duo ? '' : 'none';
 }
 function renderShop() {
-  const i = shopPlayer, a = armory(i), pts = getPoints(i), nSlots = a.slot4 ? 4 : 3;
+  const i = shopPlayer, a = armory(i), pts = getPoints(i), nSlots = hasSlot4(a) ? 4 : 3;
   if (shopSlot >= nSlots) shopSlot = 0;
   $('shopTabs').style.display = settings.mode === 'duo' ? '' : 'none';
   $('shopTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.p === i));
@@ -3467,20 +3795,20 @@ function renderShop() {
   $('shopPts').innerHTML = `${settings.mode === 'duo' ? `<small>P${i + 1}</small>` : ''}⭐ ${pts.toLocaleString()}`;
   // the taskbar: pick a slot, then pick what goes in it
   $('loadBar').innerHTML = a.slots.map((id, k) => {
-    if (k === 3 && !a.slot4) return `<button class="ldSlot locked ${pts >= SLOT4_PRICE ? 'can' : ''}" data-k="3"><span class="ldKey">4</span><span class="ldLock">🔒</span><span class="ldName">Unlock slot 4</span><span class="ldPrice">⭐ ${SLOT4_PRICE.toLocaleString()}</span></button>`;
+    if (k === 3 && !hasSlot4(a)) return `<button class="ldSlot locked ${pts >= SLOT4_PRICE ? 'can' : ''}" data-k="3"><span class="ldKey">4</span><span class="ldLock">🔒</span><span class="ldName">Unlock slot 4</span><span class="ldPrice">⭐ ${SLOT4_PRICE.toLocaleString()}</span></button>`;
     return `<button class="ldSlot ${k === shopSlot ? 'on' : ''} ${id ? '' : 'empty'}" data-k="${k}"><span class="ldKey">${k + 1}</span>
       ${id ? `<img src="${itemPicture(id, i)}" alt=""><span class="ldName">${itemName(id)}</span><span class="ldX" data-x="${k}" title="Empty this slot">✕</span>` : `<span class="ldName">Empty</span>`}</button>`;
   }).join('');
   const list = shopCat === 'gun' ? GUNS : GRENADES, slotsNow = a.slots.slice(0, nSlots);
   $('shopGrid').innerHTML = list.map(g => {
-    const owned = a.owned.includes(g.id), at = slotsNow.indexOf(g.id), nade = isNade(g.id);
+    const owned = owns(a, g.id), at = slotsNow.indexOf(g.id), nade = isNade(g.id);
     const act = !owned ? (pts >= g.price ? `<div class="act buy">BUY ⭐ ${g.price.toLocaleString()}</div>` : `<div class="act need">⭐ ${g.price.toLocaleString()} · need ${(g.price - pts).toLocaleString()} more</div>`)
       : at === shopSlot ? `<div class="act equipped">✔ IN SLOT ${at + 1}</div>`
       : at >= 0 ? `<div class="act equip">IN SLOT ${at + 1} · MOVE TO ${shopSlot + 1}</div>` : `<div class="act equip">PUT IN SLOT ${shopSlot + 1}</div>`;
     let stats, sp;
     if (nade) {
-      stats = statBar('Blast', g.r / 6.5) + statBar('Recharge', 1.1 - (a.admin ? ADMIN_CD : g.cd) / 26) + statBar('Throw', (g.speed || (g.homing ? 30 : 16)) / 30);
-      sp = `💣 ${g.r} m blast · ⏱ ${a.admin ? `${ADMIN_CD} s cooldown (admin)` : `${g.cd} s cooldown`}`;
+      stats = statBar('Blast', g.r / 6.5) + statBar('Recharge', 1.1 - (isAdmin(a) ? ADMIN_CD : g.cd) / 26) + statBar('Throw', (g.speed || (g.homing ? 30 : 16)) / 30);
+      sp = `💣 ${g.r} m blast · ⏱ ${isAdmin(a) ? `${ADMIN_CD} s cooldown (admin)` : `${g.cd} s cooldown`}`;
     } else {
       const rof = 1 / g.rate * (g.pellets || 1) * (g.burst ? g.burst / (1 + g.gap * g.burst / g.rate) : 1);
       stats = statBar('Fire rate', rof / 18) + statBar('Range', (g.speed / 110) * (g.life ? Math.min(1, g.life / 2) : 1) * (1.15 - 0.3 * (g.drop ?? 1))) + statBar('Accuracy', 1 - g.spread / 0.04);
@@ -3502,7 +3830,7 @@ $('loadBar').addEventListener('click', e => {
   const i = shopPlayer, a = armory(i), x = e.target.closest('.ldX'), b = e.target.closest('.ldSlot'); if (!b) return;
   const k = +b.dataset.k;
   if (x) { a.slots[k] = null; saveArmory(i, a); sfx.beep(false); renderShop(); return; }
-  if (k === 3 && !a.slot4) {   // buy the 4th slot
+  if (k === 3 && !hasSlot4(a)) {   // buy the 4th slot
     const pts = getPoints(i); if (pts < SLOT4_PRICE) { sfx.beep(false); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
     savePoints(i, pts - SLOT4_PRICE); a.slot4 = true; saveArmory(i, a); sfx.ding(); setTimeout(() => sfx.ding(), 160);
   }
@@ -3511,7 +3839,7 @@ $('loadBar').addEventListener('click', e => {
 $('shopGrid').addEventListener('click', e => {
   const c = e.target.closest('.gunCard'); if (!c) return;
   const i = shopPlayer, a = armory(i), id = c.dataset.g, g = GUN[id] || NADE[id];
-  if (!a.owned.includes(id)) {
+  if (!owns(a, id)) {
     const pts = getPoints(i); if (pts < g.price) { sfx.beep(false); return; }
     savePoints(i, pts - g.price); a.owned.push(id); sfx.ding();   // bought it!
   } else sfx.beep(false);
@@ -3586,6 +3914,7 @@ function update(dt) {
   }
   if (game === 'ctf') updateFlagVisuals();
   if (state !== 'over' || true) { updateBalls(dt); updateNades(dt); updateParticles(dt); }
+  if (game === 'boss') updateBoss(dt);
 
   // HUD bits
   humans.forEach((h, i) => {
@@ -3690,6 +4019,7 @@ function renderThermal(cam, viewer) {
   scene.overrideMaterial = null; scene.fog.color.copy(fogCol); renderer.setClearColor(clear, ca);
   const moved = [];   // draw just the players again, glowing hot
   for (const p of players) if (p !== viewer && p.mesh.visible && p.mesh.parent === scene) { moved.push(p.mesh); THERMAL.scene.add(p.mesh); }
+  if (boss && boss.mesh.parent === scene) { moved.push(boss.mesh); THERMAL.scene.add(boss.mesh); }
   THERMAL.scene.overrideMaterial = THERMAL.hot;
   renderer.autoClear = false; renderer.render(THERMAL.scene, cam); renderer.autoClear = true;
   for (const m of moved) scene.add(m);
