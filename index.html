@@ -209,6 +209,7 @@
 </div>
 
 <script src="lib/three.min.js"></script>
+<script src="helmets.js"></script>
 <script>
 if (!window.THREE) {
   document.body.innerHTML = '<div id="loadErr"><div>🎨 Could not load the 3D engine.<br>Make sure the <b>lib</b> folder is next to index.html!</div></div>';
@@ -1323,6 +1324,15 @@ const G = {
 // =====================================================================
 const OUTFIT_NAMES = { camo: 'Woodsball Camo', operator: 'Tactical Operator', ghillie: 'Ghillie Sniper', runner: 'Lightweight Runner', retro: '90s Throwback', captain: 'Team Captain' };
 const MAP_OUTFITS = { forest: ['camo', 'operator', 'ghillie'], arena: ['runner', 'retro', 'captain'] };
+// dirt-bike helmets (from helmets.js): CPUs take turns wearing these on each map, players wear Big Number
+const MAP_HELMETS = { forest: ['number', 'carbon'], arena: ['number', 'factory'] };
+const PLAYER_HELMET = 'number';
+const HELMET_CACHE = {};
+function addHelmet(head, id, team) {   // build each helmet once per team, then copy it (copies share shapes + paint)
+  const key = id + team;
+  if (!HELMET_CACHE[key]) HELMET_CACHE[key] = HELMETS.buildHelmet(new THREE.Group(), id, { main: TEAMS[team].mat, dark: TEAMS[team].dark });
+  const h = HELMET_CACHE[key].clone(); head.add(h); return h;
+}
 function speckle(g, w, h, n, a) { for (let i = 0; i < n; i++) { g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
 function wrinkles(g, w, h, n) {
   for (let i = 0; i < n; i++) { g.strokeStyle = `rgba(0,0,0,${rand(0.05, 0.12)})`; g.lineWidth = rand(2, 5); const x = rand(0, w), y = rand(0, h);
@@ -1427,7 +1437,7 @@ function outfitLook(id, team) {
   out.fore = out.fore || out.sleeve; out.elbow = out.elbow || out.fore; out.shin = out.shin || out.pants;
   return (LOOK_CACHE[key] = out);
 }
-function addOutfitGear(L, tm, spine, head) {
+function addOutfitGear(L, tm, spine, head, helmet = false) {
   const mk = (geo, mat, parent, x = 0, y = 0, z = 0, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; parent.add(m); return m; };
   if (L.vest) { // plate-carrier vest with pouches on the front (front is -z) and a team patch
     mk(OG.vest, L.vest, spine, 0, 0.3, 0, true).scale.set(1.18, 1, 0.82);
@@ -1436,7 +1446,8 @@ function addOutfitGear(L, tm, spine, head) {
     for (const s of [-1, 1]) { const st = mk(OG.vestStrap, L.vest, spine, s * 0.12, 0.5, 0); st.rotation.z = s * 0.25; }
     mk(OG.patch, tm.jersey, spine, 0.06, 0.38, -0.163);
   }
-  if (L.ghillie) { const gp = ghillieParts(); mk(gp.body, gp.mat, spine, 0, 0, 0, true); mk(gp.head, gp.mat, head, 0, 0, 0); }
+  if (L.ghillie) { const gp = ghillieParts(); mk(gp.body, gp.mat, spine, 0, 0, 0, true); if (!helmet) mk(gp.head, gp.mat, head, 0, 0, 0); }
+  if (helmet) return; // the dirt-bike helmet replaces hats, headbands and the army helmet
   if (L.head === 'helmet') {
     const hm = std(0x3a3f2e, 0.6);
     mk(OG.helmet, hm, head, 0, 0.205, 0.02, true).scale.set(1.02, 1, 1.12);
@@ -1548,7 +1559,7 @@ function makeArm(parent, side, shoulder, hand, pole, sleeveMat, shadows, padMat,
   const kn = mk(G.knuckle, padMat || MAT.rubber); kn.position.copy(handP).addScaledVector(_d, 0.012); kn.quaternion.copy(h.quaternion); kn.translateY(0.035);
 }
 
-function makeCharacter(team, outfit = 'captain') {
+function makeCharacter(team, outfit = 'captain', helmet = null) {
   const tm = TEAM_MAT[team], L = outfitLook(outfit, team);
   const root = new THREE.Group();                 // at the feet, turned to face where the player aims
   const pivot = new THREE.Group(); pivot.position.y = 0.9; pivot.rotation.order = 'YXZ'; root.add(pivot); // tips for slide/roll
@@ -1590,8 +1601,8 @@ function makeCharacter(team, outfit = 'captain') {
   makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), L.sleeve, true, L.elbowPad, L);
   // full-face paintball mask
   const head = new THREE.Group(); head.position.y = 0.58; spine.add(head);
-  buildMask(head, tm, L);
-  addOutfitGear(L, tm, spine, head);
+  if (helmet) addHelmet(head, helmet, team); else buildMask(head, tm, L);
+  addOutfitGear(L, tm, spine, head, !!helmet);
   scene.add(root);
   root.userData = { pivot, body, hips, spine, head, legs, marks, hipYaw: 0 };
   return root;
@@ -1761,7 +1772,7 @@ const picCam = new THREE.PerspectiveCamera(30, 3 / 4, 0.1, 30); picCam.position.
 const PIC_CACHE = {};
 function outfitPicture(id, team) {
   const key = id + team; if (PIC_CACHE[key]) return PIC_CACHE[key];
-  const ch = makeCharacter(team, id); scene.remove(ch); picScene.add(ch);
+  const ch = makeCharacter(team, id, PLAYER_HELMET); scene.remove(ch); picScene.add(ch);
   animateCharacter({ mesh: ch, move: null, vel: { x: 0, z: 0 }, yaw: 0, pitch: 0, crouch: 0, flinch: 0 }, 0.016);
   ch.rotation.y = 0.45; ch.updateMatrixWorld(true);
   const pr = renderer.getPixelRatio(), W = 240, H = 320, cv = renderer.domElement;
@@ -1910,12 +1921,12 @@ let clock = 0, menuAngle = 0;
 const keys = {};
 let mouseDown = false, pointerLocked = false;
 
-function makePlayer(team, name, humanIndex, outfit) {
+function makePlayer(team, name, humanIndex, outfit, helmet) {
   const p = {
     team, name, human: humanIndex >= 0, hi: humanIndex,
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0,
     alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, caps: 0, carrying: null, fireCd: 0, walk: 0, killedBy: null,
-    outfit, mesh: makeCharacter(team, outfit),
+    outfit, helmet, mesh: makeCharacter(team, outfit, helmet),
     bot: { think: 0, repath: 0, path: null, pi: 0, target: null, react: 0, strafe: 1, strafeT: 0, stuckT: 0, flank: rand(-8, 8), lastPos: { x: 0, z: 0 } },
   };
   setLayer(p.mesh, p.human ? 1 + humanIndex : 0);
@@ -1955,16 +1966,17 @@ function setupMatch(cfg) {
   hudEl.classList.toggle('ctf', game === 'ctf'); $('ctfBar').classList.toggle('hidden', game !== 'ctf');
   const n = cfg.size;
   score = [0, 0]; matchTime = cfg.minutes * 60;
-  const looks = MAP_OUTFITS[settings.map] || MAP_OUTFITS.arena;
+  const looks = MAP_OUTFITS[settings.map] || MAP_OUTFITS.arena, lids = MAP_HELMETS[settings.map] || MAP_HELMETS.arena;
   for (let team = 0; team < 2; team++) {
-    let botIdx = 0, lookIdx = (Math.random() * looks.length) | 0; // CPUs take turns wearing this map's outfits
+    let botIdx = 0, lookIdx = (Math.random() * looks.length) | 0, lidIdx = (Math.random() * lids.length) | 0; // CPUs take turns wearing this map's outfits + helmets
     for (let i = 0; i < n; i++) {
       let hi = -1, name;
       if (cfg.mode === 'solo' && team === 0 && i === 0) { hi = 0; name = 'You'; }
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
       else name = BOT_NAMES[team][botIdx++];
       const outfit = hi === 0 ? settings.outfit : hi === 1 ? settings.outfit2 : looks[lookIdx++ % looks.length];
-      const p = makePlayer(team, name, hi, outfit);
+      const helmet = hi >= 0 ? PLAYER_HELMET : lids[lidIdx++ % lids.length];
+      const p = makePlayer(team, name, hi, outfit, helmet);
       if (hi < 0) { p.bot.role = botIdx === 2 ? 'defend' : 'attack'; } // one guard per team, everyone else attacks
       placeAt(p, spawnPoint(team, i, n));
       p.protect = 0;
