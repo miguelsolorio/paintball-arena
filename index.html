@@ -127,6 +127,8 @@
   .shopTop .ptsBadge { flex: 1; }
   .shopGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 14px; }
   .gunCard { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 16px; background: rgba(255,255,255,.08); border: 3px solid transparent; text-align: left; }
+  .gunCard { position: relative; }
+  .gunCard .priceTag { position: absolute; top: 16px; right: 16px; padding: 3px 9px; border-radius: 99px; background: rgba(10,14,25,.8); border: 2px solid #ffd84a; color: #ffd84a; font-weight: 900; font-size: 13px; }
   .gunCard.on { border-color: #4dff88; box-shadow: 0 0 18px rgba(77,255,136,.35); }
   .gunCard.locked img { filter: grayscale(.6) brightness(.7); }
   .gunCard img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 10px; background: #1b2232; }
@@ -4615,7 +4617,7 @@ function renderShop() {
       sp = gunSpecial(g);
     }
     return `<button class="gunCard ${at >= 0 ? 'on' : ''} ${owned || pts >= g.price ? '' : 'locked'}" data-g="${g.id}">
-      <img src="${itemPicture(g.id, i)}" alt=""><div class="gn">${g.name}</div><div class="gd">${g.desc}</div>
+      ${isAdmin(a) ? `<span class="priceTag">⭐ ${g.price.toLocaleString()}</span>` : ''}<img src="${itemPicture(g.id, i)}" alt=""><div class="gn">${g.name}</div><div class="gd">${g.desc}</div>
       ${stats}<div class="sp">${sp}</div>${act}</button>`;
   }).join('');
 }
@@ -4629,7 +4631,7 @@ function renderSnackShop(i, a, pts) {
       : at === snackSlot ? `<div class="act equipped">✔ ON ${keys[at]}</div>` : at >= 0 ? `<div class="act equip">ON ${keys[at]} · MOVE TO ${keys[snackSlot]}</div>` : `<div class="act equip">BRING IT ON ${keys[snackSlot]}</div>`;
     const stats = statBar('Lasts', sn.dur ? Math.min(1, sn.dur / 12) : 0.06) + statBar('Recharge', 1.1 - cd / 45);
     return `<button class="gunCard ${at >= 0 ? 'on' : ''} ${owned || pts >= sn.price ? '' : 'locked'}" data-g="${sn.id}">
-      <img src="${snackPicture(sn.id)}" alt=""><div class="gn">${sn.name}</div><div class="gd">${sn.desc}</div>
+      ${isAdmin(a) ? `<span class="priceTag">⭐ ${sn.price.toLocaleString()}</span>` : ''}<img src="${snackPicture(sn.id)}" alt=""><div class="gn">${sn.name}</div><div class="gd">${sn.desc}</div>
       ${stats}<div class="sp">${sn.dur ? `⏱ lasts ${sn.dur} s` : '⚡ happens right away'} · 🔁 ${cd} s recharge</div>${act}</button>`;
   }).join('');
 }
