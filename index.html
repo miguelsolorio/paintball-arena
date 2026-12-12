@@ -28,6 +28,7 @@
   .row label { width: 92px; font-weight: bold; opacity: .75; text-transform: uppercase; font-size: 13px; letter-spacing: 1px; }
   .seg { display: flex; flex: 1; gap: 8px; }
   .seg button { flex: 1; }
+  .seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 1 28%; padding-left: 4px; padding-right: 4px; }
   button { font: inherit; cursor: pointer; border: none; border-radius: 12px; padding: 10px 12px;
     background: rgba(255,255,255,.12); color: #fff; font-weight: bold; font-size: 16px;
     transition: transform .1s, background .15s; }
@@ -150,6 +151,10 @@
     <div class="rules" id="rules"></div>
     <div class="row"><label>Map</label>
       <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button></div></div>
+    <div class="row"><label id="outfitLabel">Your outfit</label>
+      <div class="seg wrap" data-key="outfit"><button data-v="camo">2 · Camo</button><button data-v="operator">4 · Operator</button><button data-v="ghillie">5 · Ghillie</button><button data-v="runner">8 · Runner</button><button data-v="retro">9 · 90s</button><button data-v="captain" class="on">10 · Captain</button></div></div>
+    <div class="row" id="outfit2Row"><label>P2 outfit</label>
+      <div class="seg wrap" data-key="outfit2"><button data-v="camo">2 · Camo</button><button data-v="operator">4 · Operator</button><button data-v="ghillie">5 · Ghillie</button><button data-v="runner" class="on">8 · Runner</button><button data-v="retro">9 · 90s</button><button data-v="captain">10 · Captain</button></div></div>
     <div class="row"><label>Players</label>
       <div class="seg" data-key="mode"><button data-v="solo" class="on">Solo vs Bots</button><button data-v="duo">2 Players</button></div></div>
     <div class="row"><label>Teams</label>
@@ -1286,6 +1291,143 @@ const G = {
   mNeck: new THREE.CylinderGeometry(0.022, 0.022, 0.06, 10), mHopper: new THREE.SphereGeometry(0.09, 18, 14),
   mTank: new THREE.CylinderGeometry(0.038, 0.038, 0.22, 16), mTankCap: new THREE.SphereGeometry(0.038, 14, 10),
 };
+
+// =====================================================================
+//  OUTFITS: what each player wears (picked from the body gallery)
+//  Forest CPUs: 2 Woodsball Camo, 4 Tactical Operator, 5 Ghillie Sniper
+//  Arena CPUs:  8 Lightweight Runner, 9 90s Throwback, 10 Team Captain
+// =====================================================================
+const OUTFIT_NAMES = { camo: 'Woodsball Camo', operator: 'Tactical Operator', ghillie: 'Ghillie Sniper', runner: 'Lightweight Runner', retro: '90s Throwback', captain: 'Team Captain' };
+const MAP_OUTFITS = { forest: ['camo', 'operator', 'ghillie'], arena: ['runner', 'retro', 'captain'] };
+function speckle(g, w, h, n, a) { for (let i = 0; i < n; i++) { g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
+function wrinkles(g, w, h, n) {
+  for (let i = 0; i < n; i++) { g.strokeStyle = `rgba(0,0,0,${rand(0.05, 0.12)})`; g.lineWidth = rand(2, 5); const x = rand(0, w), y = rand(0, h);
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + rand(-20, 20), y + rand(8, 24), x + rand(-12, 12), y + rand(24, 48)); g.stroke(); }
+}
+const OUT_TEX = {};
+const outTex = (key, make) => OUT_TEX[key] || (OUT_TEX[key] = make());
+const camoTex = () => outTex('camo', () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#5d6b3d'; g.fillRect(0, 0, w, h);
+  for (const c of ['#3f4a2a', '#7a6a45', '#22261a', '#6f7f48']) for (let i = 0; i < 16; i++) {
+    g.fillStyle = c; g.beginPath(); const x = rand(0, w), y = rand(0, h); g.moveTo(x, y);
+    for (let k = 0; k < 7; k++) g.lineTo(x + rand(-28, 28), y + rand(-18, 18)); g.fill(); }
+  speckle(g, w, h, 1500, 0.05); wrinkles(g, w, h, 18);
+}));
+const vestTex = tan => outTex('vest' + tan, () => canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = tan ? '#8a7a5a' : '#4a4f3a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 900, 0.07);
+  for (let y = 10; y < h; y += 14) { g.fillStyle = tan ? '#736546' : '#3a3e2d'; g.fillRect(0, y, w, 5); g.fillStyle = 'rgba(0,0,0,.4)'; for (let x = 0; x < w; x += 12) g.fillRect(x, y, 1, 5); }
+}, 2, 1));
+const cargoTex = () => outTex('cargo', () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#7d6e4e'; g.fillRect(0, 0, w, h); speckle(g, w, h, 1200, 0.06); wrinkles(g, w, h, 10); }));
+const ghillieStripTex = () => outTex('ghillie', () => { const t = canvasTex(64, 128, (g, w, h) => {
+  for (let i = 0; i < 40; i++) { g.strokeStyle = ['#4f5d2e', '#6b6a3a', '#3d4724', '#7d6e48', '#5e7034'][i % 5]; g.lineWidth = rand(2, 4);
+    const x = w / 2 + rand(-16, 16); g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + rand(-10, 10), h / 2, x + rand(-16, 16), h * rand(0.75, 1)); g.stroke(); }
+}); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; });
+function teamCanvas(team, key, draw, rx, ry) { return outTex(key + team, () => canvasTex(256, 256, (g, w, h) => draw(g, w, h, TEAMS[team]), rx, ry)); }
+const teeTex = team => teamCanvas(team, 'tee', (g, w, h, t) => { g.fillStyle = hexCss(t.mat); g.fillRect(0, 0, w, h); g.fillStyle = '#f4f4f4'; g.fillRect(0, h * 0.36, w, h * 0.12);
+  g.fillStyle = hexCss(t.dark); g.fillRect(0, h * 0.48, w, h * 0.04); speckle(g, w, h, 1500, 0.05); wrinkles(g, w, h, 18); });
+const stripePantsTex = team => teamCanvas(team, 'spants', (g, w, h, t) => { g.fillStyle = hexCss(t.dark); g.fillRect(0, 0, w, h);
+  g.fillStyle = hexCss(t.mat); g.fillRect(0, 0, w * 0.16, h); g.fillStyle = '#eee'; g.fillRect(w * 0.16, 0, 5, h); speckle(g, w, h, 1000, 0.05); wrinkles(g, w, h, 12); }, 2, 1);
+const retroTex = team => teamCanvas(team, 'retro', (g, w, h, t) => {
+  g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, w, h);
+  g.fillStyle = hexCss(t.mat); g.beginPath(); g.moveTo(0, 0); g.lineTo(w * 0.7, 0); g.lineTo(w * 0.3, h * 0.45); g.lineTo(0, h * 0.45); g.fill();
+  g.fillStyle = '#18c4b0'; g.beginPath(); g.moveTo(w * 0.7, 0); g.lineTo(w, 0); g.lineTo(w, h * 0.45); g.lineTo(w * 0.3, h * 0.45); g.fill();
+  g.fillStyle = '#7a3cff'; g.fillRect(0, h * 0.45, w, h * 0.1); g.fillStyle = hexCss(t.dark); g.fillRect(0, h * 0.55, w, h * 0.45);
+  g.fillStyle = 'rgba(255,255,255,.2)'; for (let i = 0; i < 6; i++) g.fillRect(0, h * 0.6 + i * 16, w, 2); wrinkles(g, w, h, 20); });
+const numberTex = team => teamCanvas(team, 'num', (g, w, h, t) => {
+  g.fillStyle = hexCss(t.mat); g.fillRect(0, 0, w, h); g.fillStyle = hexCss(t.dark); g.fillRect(0, 0, w, h * 0.12); g.fillRect(0, h * 0.88, w, h * 0.12);
+  g.fillStyle = '#fff'; g.font = 'bold 88px Arial Black, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const n = team ? '7' : '10'; g.fillText(n, w * 0.25, h * 0.5); g.fillText(n, w * 0.75, h * 0.5); wrinkles(g, w, h, 16); });
+const knitTex = team => teamCanvas(team, 'knit', (g, w, h, t) => { g.fillStyle = hexCss(t.dark); g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 10) { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x, 0, 4, h); } g.fillStyle = hexCss(t.mat); g.fillRect(0, h * 0.72, w, h * 0.14); });
+// black pants on top, white high socks at the bottom (the shin's texture runs knee -> ankle)
+const sockTex = () => outTex('sock', () => canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#22252c'; g.fillRect(0, h * 0.5, w, h * 0.5); g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, w, h * 0.5);
+  g.fillStyle = '#c33'; g.fillRect(0, h * 0.06, w, 4); g.fillStyle = '#33c'; g.fillRect(0, h * 0.12, w, 4); speckle(g, w, h, 300, 0.05); }));
+
+// Ghillie strips: lots of leafy burlap strips merged into one shape so it stays fast
+function mergedStrips(count, place) {
+  const pos = [], nor = [], uv = [], base = new THREE.PlaneGeometry(0.08, 0.26).toNonIndexed(); base.translate(0, -0.12, 0);
+  const o = new THREE.Object3D(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  for (let i = 0; i < count; i++) {
+    if (!place(o)) continue; o.updateMatrix(); nm.getNormalMatrix(o.matrix);
+    const P = base.attributes.position, N = base.attributes.normal, U = base.attributes.uv;
+    for (let k = 0; k < P.count; k++) {
+      v.fromBufferAttribute(P, k).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); uv.push(U.getX(k), U.getY(k));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+let GHILLIE = null;
+function ghillieParts() {
+  if (GHILLIE) return GHILLIE;
+  const mat = new THREE.MeshStandardMaterial({ map: ghillieStripTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 });
+  const body = mergedStrips(80, o => { const a = rand(0, Math.PI * 2); o.position.set(Math.sin(a) * 0.205, rand(0.14, 0.56), Math.cos(a) * 0.155);
+    o.rotation.set(rand(-0.25, 0.15), a, rand(-0.25, 0.25)); o.scale.set(rand(0.8, 1.3), rand(1, 1.5), 1); return true; });
+  const head = mergedStrips(40, o => { const a = rand(0, Math.PI * 2); if (Math.cos(a) < -0.35) return false; // keep the mask's face clear (front is -z)
+    o.position.set(Math.sin(a) * 0.165, rand(0.2, 0.32), Math.cos(a) * 0.17); o.rotation.set(rand(-0.25, 0.15), a, rand(-0.25, 0.25)); o.scale.set(rand(0.8, 1.2), rand(0.7, 1.1), 1); return true; });
+  return (GHILLIE = { mat, body, head });
+}
+
+const OG = {
+  vest: new THREE.CylinderGeometry(0.195, 0.18, 0.3, 24, 1, true), vestTop: new THREE.CylinderGeometry(0.19, 0.195, 0.04, 24, 1, true),
+  pouch: roundedBoxGeo(0.075, 0.095, 0.05, 0.014, 2), vestStrap: roundedBoxGeo(0.055, 0.025, 0.3, 0.01, 1), patch: roundedBoxGeo(0.11, 0.06, 0.015, 0.008, 1),
+  band: new THREE.CylinderGeometry(0.071, 0.071, 0.06, 14, 1, true),
+  helmet: new THREE.SphereGeometry(0.172, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), helmetRim: new THREE.TorusGeometry(0.168, 0.009, 6, 32),
+  rail: roundedBoxGeo(0.02, 0.022, 0.1, 0.005, 1), mount: roundedBoxGeo(0.055, 0.035, 0.035, 0.008, 1),
+  beanie: new THREE.SphereGeometry(0.152, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), pom: new THREE.SphereGeometry(0.035, 12, 10),
+  headband: new THREE.TorusGeometry(0.128, 0.016, 8, 32), hair: new THREE.SphereGeometry(0.145, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.3),
+};
+const LOOK_CACHE = {};
+function outfitLook(id, team) {
+  const key = id + team; if (LOOK_CACHE[key]) return LOOK_CACHE[key];
+  const tm = TEAM_MAT[team], t = TEAMS[team];
+  const camo = std(0xffffff, 0.92, 0, { map: camoTex() }), cargo = std(0xffffff, 0.95, 0, { map: cargoTex() });
+  const tanGlove = std(0x8a7a5a, 0.75), boot = std(0x3a2d22, 0.8), tanBoot = std(0x9a8664, 0.85), olivePad = std(0x2b2f24, 0.6);
+  const base = { top: tm.print, sleeve: tm.jersey, fore: null, elbow: null, pants: MAT.pants, shin: null, shoe: MAT.shoe, glove: MAT.glove, knee: tm.pad, elbowPad: tm.pad,
+    pods: true, pocket: true, vest: null, head: 'wrap', skull: tm.trim, ghillie: false, band: null, w: 1, boot: false, collar: tm.trim, lens: null };
+  const L = {
+    camo:     { top: camo, sleeve: camo, pants: camo, shoe: tanBoot, glove: tanGlove, knee: olivePad, elbowPad: null, pods: false, vest: std(0xffffff, 0.95, 0, { map: vestTex(false) }),
+                skull: std(0x2b2f24, 0.9), band: tm.jersey, boot: true, collar: std(0x2b2f24, 0.9) },
+    operator: { top: camo, sleeve: camo, pants: cargo, shoe: tanBoot, glove: tanGlove, knee: olivePad, elbowPad: olivePad, pods: false, vest: std(0xffffff, 0.95, 0, { map: vestTex(true) }),
+                head: 'helmet', skull: std(0x2b2f24, 0.9), band: tm.jersey, w: 1.06, boot: true, collar: std(0x2b2f24, 0.9) },
+    ghillie:  { top: camo, sleeve: camo, pants: camo, shoe: boot, glove: tanGlove, knee: null, elbowPad: null, pods: false, ghillie: true, skull: std(0x3d4724, 0.95), band: tm.jersey, boot: true, collar: std(0x3d4724, 0.9) },
+    runner:   { top: std(0xffffff, 0.85, 0, { map: teeTex(team) }), sleeve: tm.jersey, fore: std(0x16181d, 0.5), elbow: std(0x16181d, 0.5), pants: std(0xffffff, 0.85, 0, { map: stripePantsTex(team) }),
+                shoe: std(t.dark, 0.5), knee: null, elbowPad: null, pocket: false, head: 'headband', w: 0.95 },
+    retro:    { top: std(0xffffff, 0.55, 0, { map: retroTex(team) }), sleeve: std(0xffffff, 0.55, 0, { map: retroTex(team) }), pants: std(0x22252c, 0.85), shin: std(0xffffff, 0.9, 0, { map: sockTex() }),
+                shoe: std(0xf2f2f2, 0.5), knee: null, elbowPad: null, pods: false, pocket: false, head: 'headband', lens: std(0xc89a30, 0.05, 0.8, { envMapIntensity: 2.2, side: THREE.DoubleSide }), collar: std(0x7a3cff, 0.6) },
+    captain:  { top: std(0xffffff, 0.85, 0, { map: numberTex(team) }), pants: std(0xffffff, 0.85, 0, { map: stripePantsTex(team) }), pocket: false, head: 'beanie' },
+  }[id] || {};
+  const out = Object.assign({}, base, L);
+  out.fore = out.fore || out.sleeve; out.elbow = out.elbow || out.fore; out.shin = out.shin || out.pants;
+  return (LOOK_CACHE[key] = out);
+}
+function addOutfitGear(L, tm, spine, head) {
+  const mk = (geo, mat, parent, x = 0, y = 0, z = 0, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; parent.add(m); return m; };
+  if (L.vest) { // plate-carrier vest with pouches on the front (front is -z) and a team patch
+    mk(OG.vest, L.vest, spine, 0, 0.3, 0, true).scale.set(1.18, 1, 0.82);
+    mk(OG.vestTop, L.vest, spine, 0, 0.47, 0).scale.set(1.15, 1, 0.8);
+    for (let i = 0; i < 3; i++) mk(OG.pouch, L.vest, spine, -0.085 + i * 0.085, 0.24, -0.165);
+    for (const s of [-1, 1]) { const st = mk(OG.vestStrap, L.vest, spine, s * 0.12, 0.5, 0); st.rotation.z = s * 0.25; }
+    mk(OG.patch, tm.jersey, spine, 0.06, 0.38, -0.163);
+  }
+  if (L.ghillie) { const gp = ghillieParts(); mk(gp.body, gp.mat, spine, 0, 0, 0, true); mk(gp.head, gp.mat, head, 0, 0, 0); }
+  if (L.head === 'helmet') {
+    const hm = std(0x3a3f2e, 0.6);
+    mk(OG.helmet, hm, head, 0, 0.205, 0.02, true).scale.set(1.02, 1, 1.12);
+    const rim = mk(OG.helmetRim, std(0x2a2e22, 0.7), head, 0, 0.205, 0.02); rim.rotation.x = Math.PI / 2; rim.scale.set(1.02, 1.12, 1);
+    for (const s of [-1, 1]) mk(OG.rail, std(0x555a50, 0.4, 0.6), head, s * 0.172, 0.23, 0.02);
+    mk(OG.mount, std(0x1a1a1a, 0.6), head, 0, 0.32, -0.14);
+  }
+  if (L.head === 'beanie') { mk(OG.beanie, std(0xffffff, 0.95, 0, { map: knitTex(tm === TEAM_MAT[0] ? 0 : 1) }), head, 0, 0.2, 0.025, true).scale.set(1.02, 1.05, 1.12);
+    mk(OG.pom, tm.jersey, head, 0, 0.36, 0.03); }
+  if (L.head === 'headband') {
+    mk(OG.hair, std(0x2a1a10, 1), head, 0, 0.215, 0.025).scale.set(1, 1, 1.1);
+    const hb = mk(OG.headband, std(0xf6f6f6, 0.9), head, 0, 0.285, 0.025); hb.rotation.x = Math.PI / 2; hb.scale.set(0.95, 1.05, 1);
+  }
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
@@ -1369,57 +1511,63 @@ function makeMarker(team, firstPerson = false) {
   return g;
 }
 
-function makeArm(parent, side, shoulder, hand, pole, sleeveMat, shadows, padMat) {
+function makeArm(parent, side, shoulder, hand, pole, sleeveMat, shadows, padMat, L = null) {
   const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadows; parent.add(m); return m; };
   const elbowP = new THREE.Vector3(), handP = new THREE.Vector3();
   solveIK(shoulder, hand, 0.27, 0.27, pole, elbowP, handP);
   limbBetween(mk(G.upperArm, sleeveMat), shoulder, elbowP);
-  mk(G.elbow, padMat || sleeveMat).position.copy(elbowP);
-  limbBetween(mk(G.foreArm, sleeveMat), elbowP, handP);
-  const h = mk(G.hand, MAT.glove); h.position.copy(handP);
+  mk(G.elbow, padMat || (L ? L.elbow : sleeveMat)).position.copy(elbowP);
+  limbBetween(mk(G.foreArm, L ? L.fore : sleeveMat), elbowP, handP);
+  if (L && L.band) { const b = mk(OG.band, L.band); limbBetween(b, shoulder.clone().lerp(elbowP, 0.42), shoulder.clone().lerp(elbowP, 0.58)); b.position.lerpVectors(shoulder, elbowP, 0.5); } // team armband
+  const h = mk(G.hand, L ? L.glove : MAT.glove); h.position.copy(handP);
   _d.subVectors(handP, elbowP).normalize(); h.quaternion.setFromUnitVectors(_c.set(0, 0, -1), _d); // glove follows the forearm
   const kn = mk(G.knuckle, padMat || MAT.rubber); kn.position.copy(handP).addScaledVector(_d, 0.012); kn.quaternion.copy(h.quaternion); kn.translateY(0.035);
 }
 
-function makeCharacter(team) {
-  const tm = TEAM_MAT[team];
+function makeCharacter(team, outfit = 'captain') {
+  const tm = TEAM_MAT[team], L = outfitLook(outfit, team);
   const root = new THREE.Group();                 // at the feet, turned to face where the player aims
   const pivot = new THREE.Group(); pivot.position.y = 0.9; pivot.rotation.order = 'YXZ'; root.add(pivot); // tips for slide/roll
-  const body = new THREE.Group(); body.position.y = -0.9; body.scale.set(BODY_WIDTH, BODY_HEIGHT, BODY_WIDTH); pivot.add(body);
+  const body = new THREE.Group(); body.position.y = -0.9; body.scale.set(BODY_WIDTH * L.w, BODY_HEIGHT, BODY_WIDTH * L.w); pivot.add(body);
   const hips = new THREE.Group(); hips.position.y = 0.95; body.add(hips);   // legs turn toward where you run
   const spine = new THREE.Group(); spine.position.y = 1.0; spine.rotation.order = 'YXZ'; body.add(spine); // upper body
   const mk = (geo, mat, parent, x = 0, y = 0, z = 0, shadow = true) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
   };
   // hips, belt, pod pack
-  const pelvis = mk(G.pelvis, MAT.pants, hips, 0, 0.02, 0); pelvis.rotation.z = Math.PI / 2; pelvis.scale.set(1, 1, 0.78);
+  const pelvis = mk(G.pelvis, L.pants, hips, 0, 0.02, 0); pelvis.rotation.z = Math.PI / 2; pelvis.scale.set(1, 1, 0.78);
   mk(G.belt, MAT.strap, hips, 0, 0.11, 0).scale.set(1, 1, 0.8);
-  mk(G.podPack, MAT.strap, hips, 0, 0.12, 0.15, false);
-  for (let i = 0; i < 4; i++) { const x = -0.105 + i * 0.07; mk(G.pod, MAT.pod, hips, x, 0.17, 0.17, false); mk(G.podLid, tm.pad, hips, x, 0.28, 0.17, false); }
+  if (L.pods) {
+    mk(G.podPack, MAT.strap, hips, 0, 0.12, 0.15, false);
+    for (let i = 0; i < 4; i++) { const x = -0.105 + i * 0.07; mk(G.pod, MAT.pod, hips, x, 0.17, 0.17, false); mk(G.podLid, tm.pad, hips, x, 0.28, 0.17, false); }
+  }
   // legs (moved every frame by animateCharacter)
   const legs = [-1, 1].map(s => ({
-    s, thigh: mk(G.thigh, MAT.pants, hips), shin: mk(G.shin, MAT.pants, hips), pad: mk(G.kneePad, tm.pad, hips, 0, 0, 0, false),
-    foot: mk(G.foot, MAT.shoe, hips), sole: mk(G.sole, MAT.sole, hips, 0, 0, 0, false),
+    s, thigh: mk(G.thigh, L.pants, hips), shin: mk(G.shin, L.shin, hips), pad: mk(G.kneePad, L.knee || tm.pad, hips, 0, 0, 0, false),
+    foot: mk(G.foot, L.shoe, hips), sole: mk(G.sole, MAT.sole, hips, 0, 0, 0, false),
     hip: new THREE.Vector3(s * 0.1, -0.05, 0), knee: new THREE.Vector3(), ankle: new THREE.Vector3(), target: new THREE.Vector3(),
   }));
-  for (const L of legs) { // cargo pocket on each thigh + colored band on each shoe
-    mk(G.pocket, MAT.pants, L.thigh, L.s * 0.08, -0.03, 0, false);
-    mk(G.shoeBand, tm.jersey, L.foot, 0, 0.012, 0.03, false);
+  for (const lg of legs) { // cargo pocket on each thigh + colored band on each shoe
+    if (L.pocket) mk(G.pocket, L.pants, lg.thigh, lg.s * 0.08, -0.03, 0, false);
+    mk(G.shoeBand, tm.jersey, lg.foot, 0, 0.012, 0.03, false);
+    if (!L.knee) lg.pad.scale.setScalar(0.001);   // no knee pads with this outfit
+    if (L.boot) lg.foot.scale.set(1.04, 1.5, 1.02); // taller boots
   }
-  // torso: printed jersey
-  const chest = mk(G.chest, tm.print, spine, 0, 0.3, 0); chest.scale.set(1.2, 1, 0.78);
+  // torso: shirt / jersey for this outfit
+  const chest = mk(G.chest, L.top, spine, 0, 0.3, 0); chest.scale.set(1.2, 1, 0.78);
   // paint marks that show up when you get splatted (front + back)
   const marks = [-1, 1].map(s => { const m = mk(G.markGeo, MAT.strap, spine, 0, 0.32, s * 0.142, false); m.rotation.y = s < 0 ? Math.PI : 0; m.visible = false; return m; });
-  mk(G.collar, tm.trim, spine, 0, 0.56, 0);
-  for (const s of [-1, 1]) mk(G.shoulder, tm.jersey, spine, s * 0.2, 0.45, -0.01);
+  mk(G.collar, L.collar, spine, 0, 0.56, 0);
+  for (const s of [-1, 1]) mk(G.shoulder, L.sleeve, spine, s * 0.2, 0.45, -0.01);
   // marker held in both hands
   const gun = makeMarker(team); gun.position.set(0.05, 0.3, -0.34); spine.add(gun);
   const rHand = gun.position.clone().add(gun.userData.grip), lHand = gun.position.clone().add(gun.userData.foregrip);
-  makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), tm.jersey, true, tm.pad);
-  makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), tm.jersey, true, tm.pad);
+  makeArm(spine, 1, new THREE.Vector3(0.2, 0.45, -0.02), rHand, new THREE.Vector3(1, -1, 0.3), L.sleeve, true, L.elbowPad, L);
+  makeArm(spine, -1, new THREE.Vector3(-0.2, 0.45, -0.02), lHand, new THREE.Vector3(-0.7, -1, 0.2), L.sleeve, true, L.elbowPad, L);
   // full-face paintball mask
   const head = new THREE.Group(); head.position.y = 0.58; spine.add(head);
-  buildMask(head, tm);
+  buildMask(head, tm, L);
+  addOutfitGear(L, tm, spine, head);
   scene.add(root);
   root.userData = { pivot, body, hips, spine, head, legs, marks, hipYaw: 0 };
   return root;
@@ -1446,14 +1594,14 @@ const MG = {
   strap: new THREE.TorusGeometry(0.148, 0.012, 6, 32),
 };
 const ZS = 1.12; // masks are a bit longer front-to-back than wide
-function buildMask(head, tm) {
+function buildMask(head, tm, L = null) {
   const add = (geo, mat, x, y, z, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; head.add(m); return m; };
   const onSurface = (theta, r, y) => new THREE.Vector3(r * Math.sin(theta), y, r * Math.cos(theta) * ZS);
   // head (wrapped in a team-colored headwrap) + strap
-  add(MG.skull, tm.trim, 0, 0.15, 0.02, true).scale.set(1, 1.08, 1.12);
+  add(MG.skull, L ? L.skull : tm.trim, 0, 0.15, 0.02, true).scale.set(1, 1.08, 1.12);
   const strap = add(MG.strap, MAT.strap, 0, 0.175, 0.03); strap.rotation.x = Math.PI / 2; strap.scale.set(1.04, 1.12, 1);
   // lens + frame
-  add(MG.lens, MASK.lens, 0, 0.18, 0, true).scale.z = ZS;
+  add(MG.lens, (L && L.lens) || MASK.lens, 0, 0.18, 0, true).scale.z = ZS;
   add(MG.frameTop, tm.helmet, 0, 0.25, 0, true).scale.z = ZS;
   add(MG.brim, tm.helmet, 0, 0.268, 0, true).scale.z = ZS;
   add(MG.frameBot, tm.helmet, 0, 0.122, 0).scale.z = ZS;
@@ -1566,14 +1714,14 @@ const vmScenes = [0, 1].map(() => {
 });
 const vmCams = [0, 1].map(() => new THREE.PerspectiveCamera(65, 1, 0.01, 10));
 const vmGroups = [null, null];
-function buildViewmodel(i, team) {
+function buildViewmodel(i, team, outfit) {
   if (vmGroups[i]) vmScenes[i].remove(vmGroups[i]);
-  const g = new THREE.Group(), tm = TEAM_MAT[team];
+  const g = new THREE.Group(), tm = TEAM_MAT[team], L = outfitLook(outfit, team);
   const gun = makeMarker(team, true); gun.position.set(0.2, -0.315, -0.62); gun.rotation.y = 0.035; g.add(gun);
   gun.updateMatrix();
   const rHand = gun.userData.grip.clone().applyMatrix4(gun.matrix), lHand = gun.userData.foregrip.clone().applyMatrix4(gun.matrix);
-  makeArm(g, 1, new THREE.Vector3(0.29, -0.52, -0.06), rHand, new THREE.Vector3(1, -1, 0.4), tm.jersey, false, tm.pad);
-  makeArm(g, -1, new THREE.Vector3(-0.06, -0.5, -0.22), lHand, new THREE.Vector3(-1, -1, 0), tm.jersey, false, tm.pad);
+  makeArm(g, 1, new THREE.Vector3(0.29, -0.52, -0.06), rHand, new THREE.Vector3(1, -1, 0.4), L.sleeve, false, L.elbowPad, L);
+  makeArm(g, -1, new THREE.Vector3(-0.06, -0.5, -0.22), lHand, new THREE.Vector3(-1, -1, 0), L.sleeve, false, L.elbowPad, L);
   g.userData.recoil = 0;
   vmScenes[i].add(g); vmGroups[i] = g;
 }
@@ -1703,7 +1851,7 @@ function burst(x, y, z, team, n = 14, power = 5, mat = null) {
 //  GAME STATE
 // =====================================================================
 let state = 'menu';            // menu | countdown | playing | paused | over
-let settings = { game: 'manhunt', map: 'arena', mode: 'solo', size: 3, minutes: 2, look: 2 };
+let settings = { game: 'manhunt', map: 'arena', mode: 'solo', size: 3, minutes: 2, look: 2, outfit: 'captain', outfit2: 'runner' };
 let game = 'manhunt';           // which game is being played right now
 let players = [], humans = [];
 let score = [0, 0], matchTime = 0, countdownT = 0, lastBeep = -1, pausedFrom = null;
@@ -1711,12 +1859,12 @@ let clock = 0, menuAngle = 0;
 const keys = {};
 let mouseDown = false, pointerLocked = false;
 
-function makePlayer(team, name, humanIndex) {
+function makePlayer(team, name, humanIndex, outfit) {
   const p = {
     team, name, human: humanIndex >= 0, hi: humanIndex,
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0,
     alive: true, respawnT: 0, protect: 0, kills: 0, deaths: 0, caps: 0, carrying: null, fireCd: 0, walk: 0, killedBy: null,
-    mesh: makeCharacter(team),
+    outfit, mesh: makeCharacter(team, outfit),
     bot: { think: 0, repath: 0, path: null, pi: 0, target: null, react: 0, strafe: 1, strafeT: 0, stuckT: 0, flank: rand(-8, 8), lastPos: { x: 0, z: 0 } },
   };
   setLayer(p.mesh, p.human ? 1 + humanIndex : 0);
@@ -1756,14 +1904,16 @@ function setupMatch(cfg) {
   hudEl.classList.toggle('ctf', game === 'ctf'); $('ctfBar').classList.toggle('hidden', game !== 'ctf');
   const n = cfg.size;
   score = [0, 0]; matchTime = cfg.minutes * 60;
+  const looks = MAP_OUTFITS[settings.map] || MAP_OUTFITS.arena;
   for (let team = 0; team < 2; team++) {
-    let botIdx = 0;
+    let botIdx = 0, lookIdx = (Math.random() * looks.length) | 0; // CPUs take turns wearing this map's outfits
     for (let i = 0; i < n; i++) {
       let hi = -1, name;
       if (cfg.mode === 'solo' && team === 0 && i === 0) { hi = 0; name = 'You'; }
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
       else name = BOT_NAMES[team][botIdx++];
-      const p = makePlayer(team, name, hi);
+      const outfit = hi === 0 ? settings.outfit : hi === 1 ? settings.outfit2 : looks[lookIdx++ % looks.length];
+      const p = makePlayer(team, name, hi, outfit);
       if (hi < 0) { p.bot.role = botIdx === 2 ? 'defend' : 'attack'; } // one guard per team, everyone else attacks
       placeAt(p, spawnPoint(team, i, n));
       p.protect = 0;
@@ -1774,7 +1924,7 @@ function setupMatch(cfg) {
   humans = humans.filter(Boolean);
   // set up the HUD views
   buildViews();
-  humans.forEach(h => buildViewmodel(h.hi, h.team));
+  humans.forEach(h => buildViewmodel(h.hi, h.team, h.outfit));
   updateScoreHUD();
 }
 
@@ -2477,12 +2627,14 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   const btn = e.target.closest('button'); if (!btn) return;
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
   const key = seg.dataset.key, v = btn.dataset.v;
-  settings[key] = key === 'mode' || key === 'game' || key === 'map' ? v : Number(v);
+  settings[key] = ['size', 'minutes', 'look'].includes(key) ? Number(v) : v;
   initAudio(); sfx.beep(false);
   if (key === 'map' && state === 'menu') goMenu(); // show the new map behind the menu
   renderControls();
 }));
 function renderControls() {
+  $('outfit2Row').style.display = settings.mode === 'duo' ? '' : 'none';
+  $('outfitLabel').textContent = settings.mode === 'duo' ? 'P1 outfit' : 'Your outfit';
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   $('rules').innerHTML = settings.game === 'ctf'
     ? `<b>🚩 Capture the Flag:</b> run to the other team's base, grab their flag and bring it back to yours. Your own flag has to be home to score. First to <b>${CAPS_TO_WIN}</b> wins! Flag carriers run faster but can't shoot.`
