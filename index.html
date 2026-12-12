@@ -1257,145 +1257,360 @@ const FOREST_MAP = (() => {
   return map;
 })();
 // =====================================================================
-//  JUNGLE RUINS MAP (Twin Pyramids): cracked mossy cobblestone, a little pyramid by each base,
-//  giant stone heads in the middle, broken walls, fallen columns, logs, boulders, bushes and trees
+//  JUNGLE RUINS MAP (Twin Pyramids): mossy cobblestone, a little pyramid by each base, giant carved
+//  stone heads in the middle, ruined walls built stone by stone, fallen columns, logs, boulders,
+//  big jungle trees, palms, ferns and bushes
 // =====================================================================
 const jungleGroup = new THREE.Group(); jungleGroup.visible = false; scene.add(jungleGroup);
 const JUNGLE_MAP = (() => {
   obstacles.length = 0; TOWERS.length = 0;
   const mark = scene.children.length;
   let js = 4242; const jr = (a, b) => { js = (js * 16807) % 2147483647; return a + (js / 2147483647) * (b - a); };   // same jungle every time
+  const pick = arr => arr[Math.floor(jr(0, arr.length))];
   const shade = (hex, k) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return '#' + c.getHexString(); };
-  // ---------- textures ----------
+  const d = new THREE.Object3D(), col = new THREE.Color(), _v = new THREE.Vector3();
+
+  // ================= textures =================
   const cobbleTex = canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = '#454d3d'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3f463a'; g.fillRect(0, 0, w, h);
     const rows = 16, rh = h / rows;
     for (let r = 0; r < rows; r++) { let x = -jr(0, 40);
       while (x < w) { const sw = jr(48, 84), y = r * rh;
-        if (jr(0, 1) < 0.12) {   // a missing stone: dirt + pebbles
-          g.fillStyle = '#4f4630'; g.fillRect(x, y, sw, rh);
-          for (let k = 0; k < 6; k++) { g.fillStyle = shade('#4f4630', jr(-0.08, 0.06)); g.beginPath(); g.arc(x + jr(4, sw - 4), y + jr(4, rh - 4), jr(2, 5), 0, 7); g.fill(); }
+        if (jr(0, 1) < 0.1) {   // a missing stone: dirt + pebbles
+          g.fillStyle = '#4a3f2a'; g.fillRect(x, y, sw, rh);
+          for (let k = 0; k < 7; k++) { g.fillStyle = shade('#6a5f4a', jr(-0.1, 0.06)); g.beginPath(); g.arc(x + jr(4, sw - 4), y + jr(4, rh - 4), jr(2, 5), 0, 7); g.fill(); }
         } else {
-          g.fillStyle = shade('#8c9581', jr(-0.09, 0.07));
-          const px = x + jr(2, 5), py = y + jr(2, 5), pw = sw - jr(4, 9), ph = rh - jr(4, 9), rr = jr(6, 14);
+          const px = x + jr(2, 5), py = y + jr(2, 5), pw = sw - jr(4, 9), ph = rh - jr(4, 9), rr = jr(8, 16);
+          const gr = g.createLinearGradient(px, py, px, py + ph); const base = shade('#8f9886', jr(-0.1, 0.06));
+          gr.addColorStop(0, shade(base, 0.06)); gr.addColorStop(1, shade(base, -0.08)); g.fillStyle = gr;
           g.beginPath(); g.roundRect(px, py, pw, ph, rr); g.fill();
-          g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.roundRect(px + 2, py + 2, pw - 8, ph * 0.35, rr); g.fill();
-          g.fillStyle = 'rgba(0,0,0,.12)'; g.beginPath(); g.roundRect(px + 4, py + ph * 0.7, pw - 6, ph * 0.28, rr); g.fill();
-          for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(0,0,0,${jr(0.03, 0.1)})`; g.fillRect(px + jr(0, pw), py + jr(0, ph), jr(1, 4), jr(1, 4)); }
-          if (jr(0, 1) < 0.18) { g.strokeStyle = 'rgba(30,25,20,.55)'; g.lineWidth = 1.5; g.beginPath(); let cx = px + jr(0, pw), cy = py; g.moveTo(cx, cy); while (cy < py + ph) { cx += jr(-6, 6); cy += jr(4, 9); g.lineTo(cx, cy); } g.stroke(); }
+          for (let k = 0; k < 22; k++) { g.fillStyle = `rgba(${jr(0, 1) < 0.5 ? '0,0,0' : '255,255,240'},${jr(0.03, 0.09)})`; g.beginPath(); g.arc(px + jr(0, pw), py + jr(0, ph), jr(1, 4), 0, 7); g.fill(); }
+          if (jr(0, 1) < 0.25) { g.strokeStyle = 'rgba(25,22,18,.6)'; g.lineWidth = 1.4; g.beginPath(); let cx = px + jr(0, pw), cy = py; g.moveTo(cx, cy); while (cy < py + ph) { cx += jr(-6, 6); cy += jr(4, 9); g.lineTo(cx, cy); } g.stroke(); }
         }
         x += sw; } }
-    for (let k = 0; k < 450; k++) { g.fillStyle = `rgba(${60 + jr(0, 30)},${100 + jr(0, 40)},${40 + jr(0, 20)},${jr(0.25, 0.6)})`; g.beginPath(); g.arc(jr(0, w), jr(0, h), jr(3, 14), 0, 7); g.fill(); }   // moss
-    for (let k = 0; k < 10; k++) { g.strokeStyle = 'rgba(25,20,15,.5)'; g.lineWidth = jr(1.5, 3); g.beginPath(); let x = jr(0, w), y = jr(0, h); g.moveTo(x, y); for (let j = 0; j < 8; j++) { x += jr(-30, 30); y += jr(-30, 30); g.lineTo(x, y); } g.stroke(); }
+    for (let k = 0; k < 700; k++) { const x = jr(0, w), y = jr(0, h), r = jr(3, 16);   // moss growing in the gaps
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${70 + jr(0, 30)},${110 + jr(0, 40)},${40 + jr(0, 20)},${jr(0.45, 0.8)})`); gr.addColorStop(1, 'rgba(70,110,40,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (let k = 0; k < 260; k++) { g.save(); g.translate(jr(0, w), jr(0, h)); g.rotate(jr(0, 6)); g.fillStyle = pick(['#6d5a2e', '#8a6a33', '#5b4a28', '#7d7a35', '#4f6a2a']); g.globalAlpha = jr(0.6, 0.95);
+      g.beginPath(); g.ellipse(0, 0, jr(4, 8), jr(2, 3.5), 0, 0, 7); g.fill(); g.restore(); }   // fallen leaves
+    g.globalAlpha = 1;
   }, 8, 5.6);
-  const blockTex = (hex, moss) => canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = shade(hex, -0.22); g.fillRect(0, 0, w, h);
-    const rows = 6, rh = h / rows;
-    for (let r = 0; r < rows; r++) { let x = r % 2 ? -32 : 0; while (x < w) { const bw = jr(52, 80);
-      g.fillStyle = shade(hex, jr(-0.08, 0.06)); g.fillRect(x + 2, r * rh + 2, bw - 4, rh - 4);
-      for (let k = 0; k < 20; k++) { g.fillStyle = `rgba(0,0,0,${jr(0.03, 0.12)})`; g.fillRect(x + jr(2, bw - 4), r * rh + jr(2, rh - 4), jr(1, 5), jr(1, 4)); }
-      x += bw; } }
-    for (let k = 0; k < 120 * moss; k++) { g.fillStyle = `rgba(70,${110 + jr(0, 40)},45,${jr(0.3, 0.7)})`; g.beginPath(); g.arc(jr(0, w), h - jr(0, h) * jr(0, 1), jr(3, 10), 0, 7); g.fill(); }
+  const floorTex = canvasTex(512, 512, (g, w, h) => {   // jungle floor outside the line
+    g.fillStyle = '#3a4524'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 80; i++) { const x = jr(0, w), y = jr(0, h), r = jr(20, 70), c = jr(0, 1) < 0.5 ? '60,90,32' : '80,62,36';
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},.6)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (let i = 0; i < 2200; i++) { g.save(); g.translate(jr(0, w), jr(0, h)); g.rotate(jr(0, 6)); g.fillStyle = pick(['#6d5a2e', '#8a6a33', '#4f6a2a', '#3f5a22', '#7d7a35']); g.globalAlpha = jr(0.5, 0.95);
+      g.beginPath(); g.ellipse(0, 0, jr(2, 6), jr(1, 2.5), 0, 0, 7); g.fill(); g.restore(); }
+    g.globalAlpha = 1;
+  }, 60, 60);
+  const stoneTex = canvasTex(512, 512, (g, w, h) => {   // one weathered stone block (tiles, each block gets a random part of it)
+    g.fillStyle = '#9aa08c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { const x = jr(0, w), y = jr(0, h), r = jr(20, 90), c = pick(['70,80,60', '150,150,130', '90,110,60', '60,62,55']);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},.35)`); gr.addColorStop(1, `rgba(${c},0)`); wrapDraw(w, h, x, y, (X, Y) => { g.fillStyle = gr; g.save(); g.translate(X - x, Y - y); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }); }
+    for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${jr(0, 1) < 0.5 ? '0,0,0' : '255,255,235'},${jr(0.04, 0.14)})`; g.fillRect(jr(0, w), jr(0, h), jr(1, 3), jr(1, 3)); }   // grain
+    for (let i = 0; i < 70; i++) { const x = jr(0, w), y = jr(0, h); g.fillStyle = `rgba(${pick(['190,190,120', '120,150,70', '210,200,150'])},${jr(0.3, 0.6)})`; g.beginPath(); g.arc(x, y, jr(2, 7), 0, 7); g.fill(); }   // lichen
+    for (let i = 0; i < 10; i++) { g.strokeStyle = 'rgba(30,30,25,.55)'; g.lineWidth = jr(1, 2.2); g.beginPath(); let x = jr(0, w), y = jr(0, h); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += jr(-22, 22); y += jr(-22, 22); g.lineTo(x, y); } g.stroke(); }   // cracks
   });
+  const glyphTex = canvasTex(512, 128, (g, w, h) => {   // carved picture-writing band
+    g.fillStyle = '#8d9480'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${jr(0, 1) < 0.5 ? '0,0,0' : '255,255,235'},${jr(0.04, 0.12)})`; g.fillRect(jr(0, w), jr(0, h), 2, 2); }
+    const cut = (f) => { g.save(); g.strokeStyle = 'rgba(30,32,25,.75)'; g.lineWidth = 5; g.lineCap = 'round'; f(); g.restore(); g.save(); g.translate(-2, -2); g.strokeStyle = 'rgba(230,230,210,.35)'; g.lineWidth = 2; f(); g.restore(); };
+    for (let i = 0; i < 4; i++) { const x0 = i * 128 + 10, y0 = 10, S = 108;
+      cut(() => { g.beginPath(); g.roundRect(x0, y0, S, S, 18); g.stroke(); });
+      const kind = i % 4;
+      cut(() => { g.beginPath();
+        if (kind === 0) { g.arc(x0 + S / 2, y0 + S / 2, 30, 0, 7); g.moveTo(x0 + S / 2 + 12, y0 + S / 2); g.arc(x0 + S / 2, y0 + S / 2, 12, 0, 7); }
+        else if (kind === 1) { for (let k = 0; k < 4; k++) { g.moveTo(x0 + 20, y0 + 22 + k * 20); g.lineTo(x0 + 45, y0 + 32 + k * 20); g.lineTo(x0 + 70, y0 + 22 + k * 20); g.lineTo(x0 + 90, y0 + 32 + k * 20); } }
+        else if (kind === 2) { g.moveTo(x0 + 25, y0 + 30); g.lineTo(x0 + 83, y0 + 30); g.moveTo(x0 + 35, y0 + 55); g.arc(x0 + 35, y0 + 55, 8, 0, 7); g.moveTo(x0 + 81, y0 + 55); g.arc(x0 + 73, y0 + 55, 8, 0, 7); g.moveTo(x0 + 35, y0 + 82); g.quadraticCurveTo(x0 + 54, y0 + 96, x0 + 73, y0 + 82); }
+        else { let r = 6, a = 0, cx = x0 + S / 2, cy = y0 + S / 2; g.moveTo(cx, cy); while (r < 40) { a += 0.35; r += 1.1; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } }
+        g.stroke(); });
+    }
+  });
+  const barkTex = canvasTex(128, 256, (g, w, h) => {
+    g.fillStyle = '#5a4a38'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 180; i++) { g.fillStyle = `rgba(${jr(0, 1) < 0.5 ? '25,18,10' : '140,125,100'},${jr(0.15, 0.4)})`; g.fillRect(jr(0, w), jr(0, h), jr(2, 6), jr(20, 90)); }
+    for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(${pick(['90,130,50', '150,160,110'])},${jr(0.2, 0.45)})`; g.beginPath(); g.arc(jr(0, w), jr(0, h), jr(3, 12), 0, 7); g.fill(); }   // moss + lichen
+  }, 2, 2);
+  const palmBarkTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#7a6448'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) { g.fillStyle = 'rgba(40,28,15,.6)'; g.fillRect(0, y, w, 3); g.fillStyle = 'rgba(200,180,140,.25)'; g.fillRect(0, y + 3, w, 2); }
+    for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(0,0,0,${jr(0.05, 0.15)})`; g.fillRect(jr(0, w), jr(0, h), 1, jr(3, 8)); }
+  }, 3, 4);
+  const leafTex = (() => { const t = new THREE.CanvasTexture(makeCanvas(256, 256, (g, w) => {   // broad glossy jungle leaves
+    g.strokeStyle = '#3d2b1a'; g.lineWidth = 2.5;
+    for (let i = 0; i < 6; i++) { const a = jr(0, 6.3); g.beginPath(); g.moveTo(w / 2, w / 2); g.quadraticCurveTo(w / 2 + Math.cos(a + 0.4) * 40, w / 2 + Math.sin(a + 0.4) * 40, w / 2 + Math.cos(a) * 100, w / 2 + Math.sin(a) * 100); g.stroke(); }
+    for (let i = 0; i < 70; i++) {
+      const a = jr(0, 6.3), r = Math.sqrt(jr(0, 1)) * 100, x = w / 2 + Math.cos(a) * r, y = w / 2 + Math.sin(a) * r, L = jr(24, 40), W = L * jr(0.38, 0.5);
+      g.save(); g.translate(x, y); g.rotate(a + jr(-0.8, 0.8));
+      const lt = jr(18, 38); g.fillStyle = `hsl(${jr(92, 130)},${jr(40, 65)}%,${lt}%)`;
+      g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -W, L / 2, 0); g.quadraticCurveTo(0, W, -L / 2, 0); g.fill();
+      g.fillStyle = `hsla(${jr(80, 110)},55%,${lt + 16}%,.5)`; g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -W, L / 2, 0); g.quadraticCurveTo(0, -W * 0.2, -L / 2, 0); g.fill();   // shine
+      g.strokeStyle = `hsla(90,40%,${lt + 20}%,.7)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-L / 2, 0); g.lineTo(L / 2, 0); g.stroke();
+      g.restore();
+    } })); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; })();
+  const frondTex = (fine) => { const t = new THREE.CanvasTexture(makeCanvas(512, 128, (g, w, h) => {   // palm / fern frond: a stem with leaflets on both sides
+    g.strokeStyle = '#4b5a28'; g.lineWidth = fine ? 3 : 5; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+    const n = fine ? 34 : 26;
+    for (let i = 1; i < n; i++) { const t2 = i / n, x = t2 * w, L = (fine ? 52 : 60) * Math.sin(Math.PI * (0.15 + t2 * 0.85)) * (1 - t2 * 0.35);
+      for (const sd of [-1, 1]) { g.save(); g.translate(x, h / 2); g.rotate(sd * (fine ? 1.1 : 0.9));
+        const lt = jr(22, 40); g.fillStyle = `hsl(${jr(85, 115)},${jr(45, 65)}%,${lt}%)`; const W = fine ? 6 : 5;
+        g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.5, -W, L, 0); g.quadraticCurveTo(L * 0.5, W, 0, 0); g.fill();
+        g.strokeStyle = `hsla(90,50%,${lt + 18}%,.6)`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(L, 0); g.stroke(); g.restore(); } }
+  })); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; };
+  const palmTex = frondTex(false), fernTex = frondTex(true);
+
+  // ================= materials =================
+  const bumpy = (map, s) => ({ map, bumpMap: map, bumpScale: s });
   const M = {
-    wall: std(0xffffff, 0.95, 0, { map: blockTex('#8a927a', 0.5) }), trim: std(0xffffff, 0.85, 0, { map: blockTex('#b7b9a2', 0.3) }),
-    idol: std(0xb8c0a8, 0.95, 0, { map: blockTex('#8a927a', 0.4) }), dark: std(0x1f241a, 1), marble: std(0xb7b9a2, 0.8),
-    bark: std(0x5b4029, 1), rock: std(0x6f7a62, 0.95, 0, { flatShading: true }), out: std(0x2f5a26, 1),
+    stone: std(0xffffff, 0.92, 0, { ...bumpy(stoneTex, 0.035), vertexColors: true }),
+    glyph: std(0xffffff, 0.9, 0, { ...bumpy(glyphTex, 0.06), vertexColors: true }),
+    dark: std(0x1a1d16, 1), moss: std(0x4f7a2e, 1), mossDark: std(0x3b5f24, 1),
+    bark: std(0xffffff, 0.95, 0, { ...bumpy(barkTex, 0.04) }), palm: std(0xffffff, 0.9, 0, { map: palmBarkTex }),
+    rock: std(0xffffff, 0.92, 0, { vertexColors: true, flatShading: true }), coconut: std(0x5a3d1e, 0.7), out: std(0xffffff, 1, 0, { map: floorTex }),
   };
-  // ---------- merge lots of little pieces into one mesh per material (keeps the game fast) ----------
+  // ================= merge lots of little pieces into one mesh per material (keeps the game fast) =================
   const parts = new Map();   // material -> [geometry already moved into place]
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
-  function put(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+  function put(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, tint = null) {
     _m4.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s.set(sx, sy, sz));
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(_m4);
+    if (mat.vertexColors && !g.attributes.color) { const c = tint || col.setRGB(1, 1, 1), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
     if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(g);
   }
   function mergeAll() {
     for (const [mat, list] of parts) {
       let n = 0; for (const g of list) n += g.attributes.position.count;
-      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2); let o = 0;
-      for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2); o += g.attributes.position.count; g.dispose(); }
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), cl = mat.vertexColors ? new Float32Array(n * 3) : null; let o = 0;
+      for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2); if (cl) cl.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; g.dispose(); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (cl) geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
       geo.computeBoundingSphere(); scene.add(shadowy(new THREE.Mesh(geo, mat)));
     }
   }
-  function boxGeo(w, h, d, s = 2.4) {   // a box whose stone texture stays the same size however big the box is
-    const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / s, uv.getY(i) * dims[f][1] / s); }
-    return g;
-  }
-  const ob = (x, z, w, d, h, y0 = 0) => obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h, y0 });
-  const solidBlock = (x, y, z, w, h, d, mat = M.wall) => { put(boxGeo(w, h, d), mat, x, y + h / 2, z); ob(x, z, w, d, y + h, y); };
-  // ---------- leaves (instanced, and the thermal scope sees through them) ----------
-  const leafSpots = [];
-  const leafColors = [0x3f7a35, 0x2f6a2c, 0x4f8a3a].map(c => new THREE.Color(c));
-  const leafBall = (x, y, z, r, sy = 1) => leafSpots.push([x, y, z, r, sy]);
-  // ---------- pieces ----------
-  // a broken wall: jagged top, each chunk is solid on its own so you can shoot over the low parts
-  function brokenWall(x, z, len, h, alongX) {
-    const n = Math.max(2, Math.round(len / 1.2)), seg = len / n;
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n, hh = Math.max(0.6, h * (Math.sin(t * Math.PI) * 0.55 + 0.45) * jr(0.6, 1.05)), o = (i + 0.5) * seg - len / 2;
-      if (alongX) solidBlock(x + o, 0, z, seg + 0.02, hh, 0.9); else solidBlock(x, 0, z + o, 0.9, hh, seg + 0.02);
+  // a stone block with softly worn edges; its texture comes from a random spot so no two look the same
+  const BLOCK = roundedBoxGeo(1, 1, 1, 0.09, 1);
+  function stone(x, y, z, w, h, dd, ry = 0, mat = M.stone, rx = 0, rz = 0) {
+    const g = BLOCK.clone(), p = g.attributes.position, uv = g.attributes.uv, nr = g.attributes.normal;
+    const gl = mat === M.glyph, ou = jr(0, 1), ov = gl ? 0.5 : jr(0, 1), S = 1.6, SV = gl ? 0.47 : 1.6;
+    for (let i = 0; i < p.count; i++) {   // world-size texture on every face
+      const ax = Math.abs(nr.getX(i)), ay = Math.abs(nr.getY(i));
+      const U = ax > 0.5 ? p.getZ(i) * dd : p.getX(i) * w, V = ay > 0.5 ? p.getZ(i) * dd : p.getY(i) * h;
+      uv.setXY(i, ou + U / S, ov + V / SV);
     }
-    for (let k = 0; k < Math.round(len / 2); k++) { const o = jr(-len / 2, len / 2), side = jr(0.8, 1.6) * (jr(0, 1) < 0.5 ? -1 : 1), s = jr(0.4, 0.8);
-      put(boxGeo(s, s * 0.6, s * 0.8), M.wall, alongX ? x + o : x + side, s * 0.3, alongX ? z + side : z + o, 0, jr(0, 3), jr(-0.3, 0.3)); }
+    const k = jr(0.66, 0.9); col.setRGB(k * jr(0.95, 1.02), k, k * jr(0.92, 1.0));   // each block a slightly different color
+    put(g, mat, x, y, z, rx, ry, rz, w, h, dd, col); g.dispose();
   }
-  function vine(x, y, z, len) { for (let k = 0; k < 3; k++) { const l = len * jr(0.6, 1); put(new THREE.CylinderGeometry(0.05, 0.07, l, 5), M.bark, x + jr(-0.4, 0.4), y - l / 2, z + jr(-0.2, 0.2)); leafBall(x + jr(-0.3, 0.3), y - l + 0.1, z, 0.25); } }
+  const ob = (x, z, w, dd, h, y0 = 0) => obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - dd / 2, maxZ: z + dd / 2, h, y0 });
+  const MOSS = roundedBoxGeo(1, 1, 1, 0.08, 1);
+  const mossCap = (x, y, z, w, dd, ry = 0) => put(MOSS, jr(0, 1) < 0.5 ? M.moss : M.mossDark, x, y, z, 0, ry, 0, w, jr(0.08, 0.14), dd);
+
+  // ================= foliage (instanced; the thermal scope sees through it) =================
+  const F = { cards: [], cores: [], palm: [], fern: [] };
+  const keep = (list, c) => list.push([d.matrix.clone(), c.clone()]);
+  const tint = (k = 1) => col.setRGB(jr(0.8, 1.05) * k, jr(0.85, 1.08) * k, jr(0.7, 0.95) * k);
+  function leafCluster(cx, cy, cz, r, cards = 14, k = 1, flatY = 0.8) {
+    d.position.set(cx, cy, cz); d.rotation.set(jr(0, 3), jr(0, 3), 0); d.scale.set(r * 0.42, r * 0.32, r * 0.42); d.updateMatrix();
+    keep(F.cores, col.setHSL(jr(0.24, 0.3), 0.5, 0.14 * k, 'srgb'));
+    for (let i = 0; i < cards; i++) {
+      const u = jr(-0.3, 1), a = jr(0, 6.3), q = Math.sqrt(1 - u * u);
+      _v.set(Math.cos(a) * q, u * flatY, Math.sin(a) * q);
+      const rad = r * jr(0.4, 0.65);
+      d.position.set(cx + _v.x * rad, cy + _v.y * rad, cz + _v.z * rad);
+      d.scale.setScalar(r * jr(1.1, 1.5)); d.rotation.set(0, 0, 0);
+      d.lookAt(d.position.x + _v.x + jr(-0.5, 0.5), d.position.y + _v.y + jr(-0.2, 0.6), d.position.z + _v.z + jr(-0.5, 0.5)); d.rotateZ(jr(0, 6.3));
+      d.updateMatrix(); keep(F.cards, tint(k));
+    }
+  }
+  function frond(list, x, y, z, yaw, pitch, len, wide, k = 1) {
+    d.position.set(x, y, z); d.rotation.set(0, yaw, pitch, 'YXZ'); d.scale.set(len, 1, wide); d.updateMatrix(); keep(list, tint(k));
+  }
+  function fern(x, z, s = 1) { const n = 8, a0 = jr(0, 6.3); for (let i = 0; i < n; i++) frond(F.fern, x, 0.05, z, a0 + i * 6.28 / n + jr(-0.2, 0.2), jr(0.5, 0.85), jr(1.2, 1.7) * s, jr(0.7, 0.9) * s, jr(0.85, 1.1)); }
+  function bush(x, z, s = 1) {
+    for (let k = 0; k < 3; k++) leafCluster(x + jr(-0.7, 0.7) * s, jr(0.6, 1.0) * s, z + jr(-0.7, 0.7) * s, jr(1.0, 1.3) * s, 14, jr(0.85, 1.05), 0.7);
+    fern(x + jr(-0.6, 0.6), z + jr(-0.6, 0.6), s * 0.9);
+  }
+  function vine(x, y, z, len, sway = 0) {   // a hanging vine with leaves along it
+    const l = len * jr(0.7, 1); const g = new THREE.CylinderGeometry(0.03, 0.045, l, 5); put(g, M.bark, x, y - l / 2, z, 0, 0, sway); g.dispose();
+    for (let k = 0; k < Math.round(l * 3); k++) { d.position.set(x + jr(-0.12, 0.12), y - jr(0, l), z + jr(-0.12, 0.12)); d.rotation.set(jr(0, 6), jr(0, 6), jr(0, 6)); d.scale.setScalar(jr(0.35, 0.55)); d.updateMatrix(); keep(F.cards, tint(0.9)); }
+  }
+  // a big jungle tree: bent trunk, buttress roots, branches and a wide leafy canopy
+  function jungleTree(x, z, s, solid = true, far = false) {
+    const H = jr(9, 12.5) * s, segs = 4; let px = x, pz = z, py = 0, lx = jr(-0.12, 0.12), lz = jr(-0.12, 0.12);
+    for (let i = 0; i < segs; i++) {   // a slightly crooked trunk
+      const L = H / segs, r0 = (0.5 - i * 0.08) * s, r1 = (0.5 - (i + 1) * 0.08) * s, g = new THREE.CylinderGeometry(r1, r0, L * 1.05, 10);
+      put(g, M.bark, px + lx * L / 2, py + L / 2, pz + lz * L / 2, lz, 0, -lx); g.dispose();
+      px += lx * L; pz += lz * L; py += L; lx += jr(-0.1, 0.1); lz += jr(-0.1, 0.1);
+    }
+    if (solid) obstacles.push({ kind: 'cyl', x, z, r: 0.5 * s, h: H });
+    for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + jr(-0.3, 0.3), g = new THREE.CylinderGeometry(0.04 * s, 0.28 * s, 2.2 * s, 5);   // buttress roots
+      put(g, M.bark, x + Math.cos(a) * 0.55 * s, 0.75 * s, z + Math.sin(a) * 0.55 * s, Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7); g.dispose(); }
+    const top = [px, py, pz];
+    leafCluster(top[0], top[1] + 0.6 * s, top[2], jr(2.4, 3) * s, far ? 10 : 18, jr(0.85, 1.05), 0.55);
+    for (let b = 0; b < (far ? 3 : 4); b++) {   // branches spreading out, each ending in leaves
+      const a = b / 4 * 6.28 + jr(-0.4, 0.4), by = H * jr(0.62, 0.85), bl = jr(2.2, 3.4) * s, ex = x + Math.cos(a) * bl, ez = z + Math.sin(a) * bl, ey = by + bl * 0.55;
+      const g = new THREE.CylinderGeometry(0.08 * s, 0.18 * s, bl * 1.15, 6); _v.set(ex - x, ey - by, ez - z).normalize();
+      d.position.set((x + ex) / 2, (by + ey) / 2, (z + ez) / 2); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _v); d.scale.set(1, 1, 1); d.updateMatrix();
+      const gg = g.toNonIndexed().applyMatrix4(d.matrix); if (!parts.has(M.bark)) parts.set(M.bark, []); parts.get(M.bark).push(gg); g.dispose();
+      leafCluster(ex, ey + 0.4 * s, ez, jr(1.9, 2.5) * s, far ? 9 : 15, jr(0.85, 1.05), 0.6);
+      if (!far && jr(0, 1) < 0.6) vine(ex + jr(-0.6, 0.6), ey - 0.3, ez + jr(-0.6, 0.6), jr(2.5, 5));
+    }
+  }
+  // a palm tree: curved ringed trunk + drooping fronds + coconuts
+  function palm(x, z, s, solid = true) {
+    const H = jr(7, 9.5) * s, segs = 7, bend = jr(0.8, 1.6) * s, ba = jr(0, 6.28); let pxx = x, pzz = z, py = 0;
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs, o0 = bend * t0 * t0, o1 = bend * t1 * t1;
+      const x0 = x + Math.cos(ba) * o0, z0 = z + Math.sin(ba) * o0, x1 = x + Math.cos(ba) * o1, z1 = z + Math.sin(ba) * o1, y0 = t0 * H, y1 = t1 * H;
+      const g = new THREE.CylinderGeometry(0.2 * s * (1 - t1 * 0.25), 0.24 * s * (1 - t0 * 0.25), Math.hypot(x1 - x0, y1 - y0, z1 - z0) * 1.04, 9);
+      _v.set(x1 - x0, y1 - y0, z1 - z0).normalize(); d.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _v); d.scale.set(1, 1, 1); d.updateMatrix();
+      const gg = g.toNonIndexed().applyMatrix4(d.matrix); if (!parts.has(M.palm)) parts.set(M.palm, []); parts.get(M.palm).push(gg); g.dispose();
+      pxx = x1; pzz = z1; py = y1;
+    }
+    if (solid) obstacles.push({ kind: 'cyl', x, z, r: 0.3 * s, h: H });
+    const n = 11; for (let i = 0; i < n; i++) frond(F.palm, pxx, py, pzz, i / n * 6.28 + jr(-0.15, 0.15), jr(-0.35, 0.25), jr(3.2, 4.2) * s, jr(1.1, 1.4) * s, jr(0.9, 1.1));
+    for (let k = 0; k < 3; k++) { const g = new THREE.SphereGeometry(0.17 * s, 8, 6); put(g, M.coconut, pxx + jr(-0.25, 0.25), py - 0.25, pzz + jr(-0.25, 0.25)); g.dispose(); }
+  }
+
+  // ================= ruins =================
+  // a ruined wall built stone by stone: crumbly jagged top, a few stones fallen out, moss and vines
+  function ruinWall(x, z, len, h, alongX) {
+    const BH = 0.46, rows = Math.ceil(h / BH), T = 0.9, n = Math.max(2, Math.round(len / 1.2)), seg = len / n;
+    const prof = []; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; prof.push(Math.max(0.7, h * (Math.sin(t * Math.PI) * 0.55 + 0.45) * jr(0.6, 1.05))); }
+    for (let i = 0; i < n; i++) { const o = (i + 0.5) * seg - len / 2; if (alongX) ob(x + o, z, seg + 0.02, T, prof[i]); else ob(x, z + o, T, seg + 0.02, prof[i]); }
+    const along = (o, y, w, hh, off = 0, rot = 0) => alongX ? stone(x + o, y, z + off, w, hh, T * jr(0.92, 1), rot) : stone(x + off, y, z + o, T * jr(0.92, 1), hh, w, rot);
+    for (let r = 0; r < rows; r++) {
+      let o = -len / 2 + (r % 2 ? -jr(0.3, 0.6) : 0);
+      while (o < len / 2 - 0.05) {
+        let w = jr(0.8, 1.35); const a = Math.max(o, -len / 2), b = Math.min(o + w, len / 2); w = b - a; const mid = (a + b) / 2;
+        const col_ = Math.min(n - 1, Math.max(0, Math.floor((mid + len / 2) / seg))), top = prof[col_], y = r * BH;
+        if (w > 0.25 && y + BH * 0.5 < top) {
+          const hh = Math.min(BH - 0.03, top - y), last = y + BH >= top;
+          if (!(r > 0 && !last && jr(0, 1) < 0.05)) along(mid, y + hh / 2, w - 0.04, hh, jr(-0.04, 0.04), last ? jr(-0.08, 0.08) : jr(-0.02, 0.02));   // a few missing stones
+          if (last && jr(0, 1) < 0.45) { if (alongX) mossCap(x + mid, y + hh + 0.03, z, w * jr(0.6, 0.9), T * 0.8); else mossCap(x, y + hh + 0.03, z + mid, T * 0.8, w * jr(0.6, 0.9)); }
+        }
+        o = b;
+      }
+    }
+    for (let k = 0; k < Math.round(len * 0.9); k++) {   // stones that fell off, lying at the foot
+      const o = jr(-len / 2, len / 2), side = jr(0.8, 1.5) * (jr(0, 1) < 0.5 ? -1 : 1), s = jr(0.4, 0.75);
+      stone(alongX ? x + o : x + side, s * 0.25, alongX ? z + side : z + o, s, s * 0.5, s * 0.8, jr(0, 3), M.stone, jr(-0.2, 0.2), jr(-0.25, 0.25));
+    }
+    if (jr(0, 1) < 0.7) { const o = jr(-len / 3, len / 3); vine(alongX ? x + o : x + T / 2 + 0.05, h * 0.9, alongX ? z + T / 2 + 0.05 : z + o, h * jr(0.5, 0.85)); }
+    for (let k = 0; k < 2; k++) { const o = jr(-len / 2, len / 2), sd = jr(0, 1) < 0.5 ? -1 : 1; fern(alongX ? x + o : x + sd * 1.1, alongX ? z + sd * 1.1 : z + o, jr(0.6, 0.9)); }
+  }
+  // fluted stone column with a base and a carved top (or snapped off, with the top piece lying nearby)
   function column(x, z, h, broken, r = 0.55) {
-    put(boxGeo(r * 2.6, 0.35, r * 2.6), M.trim, x, 0.175, z);
-    const hh = broken ? h * jr(0.3, 0.6) : h;
-    put(new THREE.CylinderGeometry(r * 0.92, r, hh, 16), M.marble, x, 0.35 + hh / 2, z);
-    obstacles.push({ kind: 'cyl', x, z, r: r * 1.1, h: 0.35 + hh + (broken ? 0 : 0.3) });
-    if (!broken) { put(boxGeo(r * 2.5, 0.3, r * 2.5), M.trim, x, 0.5 + hh, z); }
-    else put(new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.45, 8), M.marble, x + 0.1, 0.5 + hh, z, jr(-0.35, 0.35), 0, jr(-0.35, 0.35));
-  }
-  // a fallen column or log: a row of round pieces you can crouch behind
-  function lying(x, z, len, ry, r, mat, leafy) {
-    const drums = Math.max(1, Math.round(len / 1.6)), c = Math.cos(ry), s = Math.sin(ry);
-    for (let i = 0; i < drums; i++) { const o = (i - (drums - 1) / 2) * (len / drums + 0.1);
-      put(new THREE.CylinderGeometry(r * 0.95, r, len / drums - 0.05, 12), mat, x + c * o, r * 0.95, z - s * o, 0, ry, Math.PI / 2 + jr(-0.04, 0.04)); }
-    for (let k = 0; k <= Math.ceil(len / (r * 1.6)); k++) { const o = -len / 2 + k * len / Math.ceil(len / (r * 1.6)); obstacles.push({ kind: 'cyl', x: x + c * o, z: z - s * o, r: r * 0.95, h: r * 1.9 }); }
-    if (leafy) leafBall(x + c * len / 2, 0.9, z - s * len / 2, 0.9);
-  }
-  function boulder(x, z, s) {
-    const g = new THREE.DodecahedronGeometry(1.3 * s, 1), sx = jr(1, 1.35), sy = jr(0.75, 1), sz = jr(0.95, 1.25);
-    put(g, M.rock, x, 0.75 * s * sy, z, 0, jr(0, 3), 0, sx, sy, sz);
-    obstacles.push({ kind: 'cyl', x, z, r: 1.2 * s * (sx + sz) / 2, h: 1.6 * s * sy });
-  }
-  function bush(x, z, s) { for (let k = 0; k < 5; k++) leafBall(x + jr(-0.9, 0.9) * s, jr(0.5, 1.1) * s, z + jr(-0.9, 0.9) * s, jr(0.7, 1.1) * s, 0.8); }
-  function tree(x, z, s, solid = true) {
-    put(new THREE.CylinderGeometry(0.25 * s, 0.4 * s, 6 * s, 8), M.bark, x, 3 * s, z);
-    if (solid) obstacles.push({ kind: 'cyl', x, z, r: 0.42 * s, h: 6 * s });
-    for (let k = 0; k < 5; k++) leafBall(x + jr(-1.4, 1.4) * s, jr(5.5, 7.5) * s, z + jr(-1.4, 1.4) * s, jr(1.6, 2.4) * s);
-  }
-  function idol(x, z, face) {   // a giant stone head, face = +1 looks toward +z, -1 toward -z
-    const s = 1.2, f = -face;
-    put(boxGeo(3 * s, 3.6 * s, 2.6 * s), M.idol, x, 1.8 * s, z); put(boxGeo(3.4 * s, 0.6 * s, 2.9 * s), M.idol, x, 3.9 * s, z);
-    put(boxGeo(0.6 * s, 1.2 * s, 0.5 * s), M.idol, x, 1.9 * s, z - f * 1.45 * s);
-    for (const sd of [-1, 1]) { put(boxGeo(0.8 * s, 0.35 * s, 0.2 * s), M.dark, x + sd * 0.8 * s, 2.6 * s, z - f * 1.33 * s); put(boxGeo(0.4 * s, 1.6 * s, 0.9 * s), M.idol, x + sd * 1.68 * s, 1.9 * s, z); }
-    put(boxGeo(1.6 * s, 0.3 * s, 0.2 * s), M.dark, x, 1.0 * s, z - f * 1.33 * s);
-    ob(x, z, 3.5 * s, 2.9 * s, 4.2 * s);
-    vine(x + 1.2, 4.2 * s, z + 0.6, 1.4);
-  }
-  // a little stepped pyramid with stairs on both sides you can run up (a lookout spot)
-  function pyramid(cx) {
-    const W = [12, 9, 6], D = [9, 6.75, 4.5], TH = 1.5;
-    W.forEach((w, i) => { put(boxGeo(w, TH, D[i]), M.wall, cx, i * TH + TH / 2, 0); ob(cx, 0, w, D[i], (i + 1) * TH); });
-    put(boxGeo(2.4, 2.2, 1.8), M.wall, cx, 3 * TH + 1.1, 0); ob(cx, 0, 2.4, 1.8, 3 * TH + 2.2, 3 * TH);
-    put(boxGeo(3, 0.4, 2.4), M.trim, cx, 3 * TH + 2.4, 0); ob(cx, 0, 3, 2.4, 3 * TH + 2.6, 3 * TH + 2.2);
-    const N = 12, rise = 3 * TH / N, run = 0.45;
-    for (const sd of [-1, 1]) for (let k = 0; k < N; k++) {   // stairs: each step a little lower, going outward
-      const h = 3 * TH - k * rise, x = cx + sd * (3 + (k + 0.5) * run);
-      put(boxGeo(run + 0.01, h, 2.6), M.trim, x, h / 2, 0); ob(x, 0, run, 2.6, h);
+    const pts = [[0, 0], [r * 1.45, 0], [r * 1.45, 0.25], [r * 1.25, 0.3], [r * 1.2, 0.45], [r * 1.02, 0.55]];
+    const lath = (P, segs = 20) => new THREE.LatheGeometry(P.map(([a, b]) => new THREE.Vector2(Math.max(0.001, a), b)), segs);
+    const base = lath(pts); put(base, M.stone, x, 0, z); base.dispose();
+    const hh = broken ? h * jr(0.35, 0.6) : h;
+    const shaft = new THREE.CylinderGeometry(r * 0.9, r, hh, 20, 6), sp = shaft.attributes.position;
+    for (let i = 0; i < sp.count; i++) {   // flutes (grooves) + a snapped top
+      const a = Math.atan2(sp.getZ(i), sp.getX(i)), rr = Math.hypot(sp.getX(i), sp.getZ(i));
+      if (rr > 0.01) { const k = 1 - 0.06 * Math.max(0, Math.cos(a * 10)); sp.setX(i, sp.getX(i) * k); sp.setZ(i, sp.getZ(i) * k); }
+      if (broken && sp.getY(i) > hh / 2 - 0.01) sp.setY(i, sp.getY(i) - 0.35 * (0.5 + 0.5 * Math.sin(a * 3 + 1.3)) - 0.15 * Math.sin(a * 7));
     }
-    for (const [vx, vz] of [[-5.6, -4.2], [5.6, 4.2], [-5.6, 4.2]]) vine(cx + vx, 1.5, vz, 1.3);
+    shaft.computeVertexNormals(); put(shaft, M.stone, x, 0.55 + hh / 2, z); shaft.dispose();
+    obstacles.push({ kind: 'cyl', x, z, r: r * 1.1, h: 0.55 + hh + (broken ? 0 : 0.6) });
+    if (!broken) { const cap = lath([[r * 0.92, 0], [r * 1.2, 0.18], [r * 1.25, 0.3], [r * 1.5, 0.32], [r * 1.5, 0.6], [0, 0.6]]); put(cap, M.stone, x, 0.55 + hh, z); cap.dispose(); mossCap(x, 1.17 + hh, z, r * 2.2, r * 2.2); }
+    else { mossCap(x + 0.1, 0.3 + hh, z, r * 1.2, r * 1.3); }
   }
-  // ---------- ground ----------
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(AX * 2, AZ * 2), std(0xffffff, 0.92, 0, { map: cobbleTex }));
+  // a fallen column (stone drums) or a log you can crouch behind
+  function lying(x, z, len, ry, r, kind) {
+    const pieces = Math.max(1, Math.round(len / 1.6)), c = Math.cos(ry), s = Math.sin(ry);
+    for (let i = 0; i < pieces; i++) { const o = (i - (pieces - 1) / 2) * (len / pieces + 0.1);
+      const g = new THREE.CylinderGeometry(r * 0.95, r, len / pieces - 0.06, 16), mat = kind === 'log' ? M.bark : M.stone;
+      if (kind !== 'log') { const sp = g.attributes.position; for (let j = 0; j < sp.count; j++) { const a = Math.atan2(sp.getZ(j), sp.getX(j)), rr = Math.hypot(sp.getX(j), sp.getZ(j)); if (rr > 0.01) { const k = 1 - 0.06 * Math.max(0, Math.cos(a * 10)); sp.setX(j, sp.getX(j) * k); sp.setZ(j, sp.getZ(j) * k); } } g.computeVertexNormals(); }
+      put(g, mat, x + c * o, r * 0.95, z - s * o, jr(-0.3, 0.3), ry, Math.PI / 2 + jr(-0.04, 0.04)); g.dispose(); }
+    for (let k = 0; k <= Math.ceil(len / (r * 1.6)); k++) { const o = -len / 2 + k * len / Math.ceil(len / (r * 1.6)); obstacles.push({ kind: 'cyl', x: x + c * o, z: z - s * o, r: r * 0.95, h: r * 1.9 }); }
+    if (kind === 'log') { for (let k = 0; k < 4; k++) { const o = jr(-len / 2, len / 2); mossCap(x + c * o, r * 1.9, z - s * o, jr(0.5, 0.9), jr(0.4, 0.7), ry); } fern(x + c * len / 2 + s * 0.8, z - s * len / 2 + c * 0.8, 0.8); }
+    else mossCap(x, r * 1.88, z, 0.8, 0.5, ry);
+  }
+  // mossy boulder with a lumpy shape
+  const rockGeo = (() => { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, c = [];
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + 0.16 * Math.sin(x * 3.1 + z * 2.3) * Math.cos(y * 2.7 + x) + 0.07 * Math.sin(z * 7 + y * 5);
+      p.setXYZ(i, x * n, Math.max(y * n, -0.15), z * n); const moss = clamp(y * 1.8, 0, 1), k = 0.85 + 0.15 * Math.sin(x * 9 + z * 7);
+      c.push((0.42 - 0.22 * moss) * k, (0.43 - 0.08 * moss) * k, (0.38 - 0.24 * moss) * k); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; })();
+  function boulder(x, z, s) {
+    const sx = jr(1.1, 1.45), sy = jr(0.8, 1.05), sz = jr(1, 1.3);
+    put(rockGeo, M.rock, x, 0, z, 0, jr(0, 6), 0, 1.25 * s * sx, 1.5 * s * sy, 1.25 * s * sz);
+    obstacles.push({ kind: 'cyl', x, z, r: 1.2 * s * (sx + sz) / 2, h: 1.5 * s * sy });
+    fern(x + jr(-1.4, 1.4) * s, z + jr(-1.4, 1.4) * s, 0.7);
+  }
+  // a giant carved stone head (face = +1 looks toward +z, -1 toward -z)
+  function idol(x, z, face) {
+    const S = 1.2, fz = face > 0 ? -1 : 1;   // local front is -z; flip for the other way
+    const P = (lx, ly, lz, w, h, dd, mat = M.stone, r = 0.12) => { const g = roundedBoxGeo(1, 1, 1, Math.min(r / Math.min(w, h, dd), 0.45), 2); put(g, mat, x + lx * S, ly * S, z + lz * S * fz, 0, 0, 0, w * S, h * S, dd * S, col.setRGB(jr(0.74, 0.8), jr(0.76, 0.82), jr(0.7, 0.76))); g.dispose(); };
+    P(0, 0.3, 0, 3.8, 0.6, 3.3, M.stone, 0.1);                       // pedestal
+    P(0, 2.3, 0, 3.0, 3.4, 2.6, M.stone, 0.45);                      // head
+    P(0, 3.15, -1.2, 2.8, 0.42, 0.55, M.stone, 0.18);                // brow
+    for (const sd of [-1, 1]) {
+      P(sd * 0.68, 2.7, -1.28, 0.78, 0.42, 0.2, M.dark, 0.1);       // eye sockets
+      P(sd * 0.68, 2.7, -1.36, 0.36, 0.26, 0.12, M.stone, 0.1);     // eyes
+      P(sd * 0.98, 1.9, -1.2, 0.75, 0.6, 0.35, M.stone, 0.2);       // cheeks
+      P(sd * 1.6, 2.3, 0, 0.35, 1.2, 0.9, M.stone, 0.15);           // ears
+      P(sd * 1.8, 2.15, 0, 0.18, 0.5, 0.5, M.dark, 0.08);           // ear plugs
+    }
+    P(0, 2.2, -1.42, 0.56, 1.0, 0.6, M.stone, 0.2);                  // nose
+    P(0, 1.35, -1.3, 1.35, 0.34, 0.38, M.stone, 0.14);               // lips
+    P(0, 1.35, -1.5, 1.0, 0.08, 0.06, M.dark, 0.02);                 // mouth
+    P(0, 0.95, -1.12, 1.5, 0.4, 0.4, M.stone, 0.16);                 // chin
+    P(0, 4.15, 0, 3.4, 0.55, 2.95, M.glyph, 0.1);                    // carved headband
+    P(0, 4.65, 0, 3.0, 0.5, 2.6, M.stone, 0.15);
+    for (let k = -2; k <= 2; k++) P(k * 0.62, 5.3, 0.1, 0.45, 1.0 - Math.abs(k) * 0.18, 0.35, M.stone, 0.15);   // stone feathers
+    for (let k = 0; k < 3; k++) { const g = new THREE.BoxGeometry(0.05, jr(0.5, 1.0), 0.05); put(g, M.dark, x + jr(-1.1, 1.1) * S, jr(1.6, 3.4) * S, z - 1.31 * S * fz, 0, 0, jr(-0.6, 0.6)); g.dispose(); }   // cracks
+    mossCap(x + 0.3, 4.92 * S, z, 2.2 * S, 1.8 * S);
+    ob(x, z, 3.8 * S, 3.3 * S, 4.9 * S);
+    vine(x + 1.2 * S, 4.6 * S, z + 0.8 * S, 2.2); fern(x + 2.2, z - fz * 1.0, 0.9);
+  }
+  // a stepped pyramid built from stone blocks, with stairs on both sides and a little temple on top
+  function pyramid(cx) {
+    const W = [12, 9, 6], D = [9, 6.75, 4.5], TH = 1.5, BH = 0.5;
+    W.forEach((w, i) => {
+      const y0 = i * TH; ob(cx, 0, w, D[i], y0 + TH);
+      put(new THREE.BoxGeometry(w - 0.5, TH, D[i] - 0.5), M.stone, cx, y0 + TH / 2, 0, 0, 0, 0, 1, 1, 1, col.setRGB(0.6, 0.62, 0.58));   // the hidden core
+      for (let r = 0; r < 3; r++) {   // outer stones, row by row
+        const y = y0 + r * BH + BH / 2, mat = r === 1 && i === 1 ? M.glyph : M.stone;
+        for (const [len, fixed, alongX] of [[w, D[i] / 2 - 0.25, true], [w, -D[i] / 2 + 0.25, true], [D[i] - 1, w / 2 - 0.25, false], [D[i] - 1, -w / 2 + 0.25, false]]) {
+          let o = -len / 2 + (r % 2 ? jr(0.2, 0.5) : 0) - (r % 2 ? 0.6 : 0);
+          while (o < len / 2 - 0.05) { let bw = jr(0.9, 1.5); const a = Math.max(o, -len / 2), b = Math.min(o + bw, len / 2); bw = b - a;
+            const mid = (a + b) / 2, corner = Math.abs(mid) > len / 2 - 1.2, crumble = r === 2 && corner && jr(0, 1) < 0.5;   // crumbled corners
+            if (bw > 0.2 && !crumble) { if (alongX) stone(cx + mid, y, fixed, bw - 0.03, BH - 0.03, 0.55, 0, mat); else stone(cx + fixed, y, mid, 0.55, BH - 0.03, bw - 0.03, 0, mat); }
+            o = b; }
+        }
+      }
+      for (let k = 0; k < 6; k++) { const a = jr(0, 1) < 0.5, sx = jr(-0.5, 0.5) * w, sz = jr(-0.5, 0.5) * D[i]; mossCap(cx + (a ? sx : Math.sign(sx) * w / 2 * 0.9), y0 + TH + 0.02, a ? Math.sign(sz) * D[i] / 2 * 0.85 : sz * 0.8, jr(0.8, 1.6), jr(0.5, 1)); }
+    });
+    // the little temple on top: two pillars, a carved lintel and a roof slab
+    const ty = 3 * TH; ob(cx, 0, 2.4, 1.8, ty + 2.2, ty); ob(cx, 0, 3.2, 2.6, ty + 2.9, ty + 2.2);
+    for (const sd of [-1, 1]) for (const zz of [-0.65, 0.65]) stone(cx + sd * 0.85, ty + 1.1, zz, 0.6, 2.2, 0.5);
+    stone(cx, ty + 1.1, 0, 0.5, 2.2, 1.0);   // back of the doorway (blocks the middle)
+    stone(cx, ty + 2.4, 0, 2.6, 0.45, 2.0, 0, M.glyph); stone(cx, ty + 2.75, 0, 3.2, 0.3, 2.6); mossCap(cx - 0.3, ty + 2.93, 0.2, 2.2, 1.8);
+    // stairs: each step a pair of worn slabs, with stone side ramps
+    const N = 12, rise = 3 * TH / N, run = 0.45;
+    for (const sd of [-1, 1]) {
+      for (let k = 0; k < N; k++) {
+        const h = 3 * TH - k * rise, x = cx + sd * (3 + (k + 0.5) * run); ob(x, 0, run, 2.6, h);
+        put(new THREE.BoxGeometry(run, h - 0.18, 2.5), M.stone, x, (h - 0.18) / 2, 0, 0, 0, 0, 1, 1, 1, col.setRGB(0.6, 0.62, 0.58));
+        for (const zz of [-0.64, 0.64]) stone(x + jr(-0.02, 0.02), h - 0.1, zz + jr(-0.03, 0.03), run + 0.04, 0.22, 1.24, jr(-0.03, 0.03));
+      }
+      for (const zz of [-1.5, 1.5]) {   // side ramps (balustrades)
+        const len = N * run, xm = cx + sd * (3 + len / 2), ang = Math.atan2(3 * TH, len);
+        stone(xm, 3 * TH / 2 + 0.15, zz, Math.hypot(len, 3 * TH) + 0.2, 0.55, 0.45, 0, M.stone, 0, -sd * ang);
+        ob(xm, zz, len, 0.45, 0.01);
+      }
+      vine(cx + sd * 5.75, 1.5, -4.3, 1.3); vine(cx + sd * 4.4, 3.0, 3.25, 1.3);
+    }
+    for (let k = 0; k < 10; k++) { const a = jr(0, 6.28); stone(cx + Math.cos(a) * jr(6.3, 7.3), 0.2, Math.sin(a) * jr(4.8, 5.5), jr(0.4, 0.8), jr(0.3, 0.45), jr(0.4, 0.7), jr(0, 3), M.stone, jr(-0.2, 0.2), jr(-0.2, 0.2)); }   // rubble at the foot
+    for (const [fx, fz] of [[-6.6, -5], [6.6, 5], [-6.6, 5], [6.6, -5]]) fern(cx + fx, fz, 1);
+  }
+
+  // ================= ground =================
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(AX * 2, AZ * 2), std(0xffffff, 0.92, 0, bumpy(cobbleTex, 0.05)));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  for (const [w, d, x, z] of [[600, 280, 0, -AZ - 140], [600, 280, 0, AZ + 140], [280, AZ * 2, -AX - 140, 0], [280, AZ * 2, AX + 140, 0]]) {
-    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), M.out); o.rotation.x = -Math.PI / 2; o.position.set(x, -0.01, z); o.receiveShadow = true; scene.add(o); }
+  for (const [w, dd, x, z] of [[600, 280, 0, -AZ - 140], [600, 280, 0, AZ + 140], [280, AZ * 2, -AX - 140, 0], [280, AZ * 2, AX + 140, 0]]) {
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, dd), M.out); o.rotation.x = -Math.PI / 2; o.position.set(x, -0.01, z); o.receiveShadow = true; scene.add(o); }
   // painted boundary line + team start lines, invisible walls on the line
   const paint = (w, h, color, x, z, op = 0.92) => flat(new THREE.PlaneGeometry(w, h), std(color, 0.85, 0, { ...decalOpts, opacity: op }), x, z, 0.007);
   const LW = 0.35;
@@ -1404,7 +1619,8 @@ const JUNGLE_MAP = (() => {
   TEAMS.forEach((t, i) => paint(0.25, AZ * 2, t.color, (i === 0 ? -1 : 1) * 31, 0, 0.8));
   addBox(-AX - 0.5, 0, 1, AZ * 2 + 2, 3, 'edge'); addBox(AX + 0.5, 0, 1, AZ * 2 + 2, 3, 'edge');
   addBox(0, -AZ - 0.5, AX * 2, 1, 3, 'edge'); addBox(0, AZ + 0.5, AX * 2, 1, 3, 'edge');
-  // ---------- the layout (everything on the left is copied, mirrored, to the right) ----------
+
+  // ================= the layout (everything on the left is copied, mirrored, to the right) =================
   const used = [];
   const free = (x, z, r) => {
     if (Math.abs(x) > AX - r - 0.6 || Math.abs(z) > AZ - r - 0.6) return false;
@@ -1413,30 +1629,50 @@ const JUNGLE_MAP = (() => {
     return used.every(u => Math.hypot(u[0] - x, u[1] - z) > u[2] + r + 1.3);
   };
   const both = fn => { fn(-1); fn(1); };   // s = -1 left (blue), +1 right (red)
-  const place = (r, make, tries = 80) => { for (let t = 0; t < tries; t++) { const x = jr(-AX + 1, -1.5), z = jr(-AZ + 1, AZ - 1); if (free(x, z, r)) { used.push([x, z, r], [-x, z, r]); const a = jr(0, 1), s = jr(0.85, 1.15); make(x, z, a, s, -1); make(-x, z, a, s, 1); return; } } };
-  both(s => { pyramid(s * 19); used.push([s * 19, 0, 8.5]); });
+  const place = (r, make, tries = 80) => { for (let t = 0; t < tries; t++) { const x = jr(-AX + 1, -1.5), z = jr(-AZ + 1, AZ - 1); if (free(x, z, r)) { used.push([x, z, r], [-x, z, r]); const a = jr(0, 1), s = jr(0.85, 1.15); const js0 = js; make(x, z, a, s, -1); js = js0; make(-x, z, a, s, 1); return; } } };
+  both(s => { const js0 = js; pyramid(s * 19); if (s < 0) js = js0; used.push([s * 19, 0, 8.5]); });
   idol(0, -5, -1); idol(0, 5, 1); used.push([0, -5, 2.5], [0, 5, 2.5], [0, 0, 3]);
   both(s => { column(s * 6, -12, 5, true); column(s * 6, 12, 5, false); used.push([s * 6, -12, 1], [s * 6, 12, 1]); });
-  both(s => { lying(s * 4, 0, 4.5, Math.PI / 2, 0.55, M.marble); });   // fallen columns between the heads
+  both(s => { lying(s * 4, 0, 4.5, Math.PI / 2, 0.55, 'stone'); });   // fallen columns between the heads
   used.push([4, 0, 2.3], [-4, 0, 2.3]);
-  // base cover: a broken wall in front of each base
-  both(s => { brokenWall(s * 28, -7, 5, 2.6, false); brokenWall(s * 28, 7, 5, 2.6, false); used.push([s * 28, -7, 2.6], [s * 28, 7, 2.6]); });
-  for (let i = 0; i < 9; i++) place(2.8, (x, z, a, s) => { const al = a < 0.5, len = 4 + a * 3; brokenWall(x, z, len, 2.4 + a * 1.1, al); if (a > 0.6) vine(x, 2.6, z, 1.3); });
-  for (let i = 0; i < 4; i++) place(2.6, (x, z, a, s, side) => lying(x, z, 4.5 + a * 2, side < 0 ? a * 3 : Math.PI - a * 3, 0.6, M.bark, true));
-  for (let i = 0; i < 2; i++) place(2.4, (x, z, a, s, side) => lying(x, z, 4.5, side < 0 ? a * 1.4 : Math.PI - a * 1.4, 0.55, M.marble));
+  both(s => { ruinWall(s * 28, -7, 5, 2.6, false); ruinWall(s * 28, 7, 5, 2.6, false); used.push([s * 28, -7, 2.6], [s * 28, 7, 2.6]); });   // base cover
+  for (let i = 0; i < 9; i++) place(2.8, (x, z, a) => { ruinWall(x, z, 4 + a * 3, 2.4 + a * 1.1, a < 0.5); });
+  for (let i = 0; i < 4; i++) place(2.6, (x, z, a, s, side) => lying(x, z, 4.5 + a * 2, side < 0 ? a * 3 : Math.PI - a * 3, 0.6, 'log'));
+  for (let i = 0; i < 2; i++) place(2.4, (x, z, a, s, side) => lying(x, z, 4.5, side < 0 ? a * 1.4 : Math.PI - a * 1.4, 0.55, 'stone'));
   for (let i = 0; i < 7; i++) place(1.7, (x, z, a, s) => boulder(x, z, s));
-  for (let i = 0; i < 5; i++) place(1.4, (x, z, a, s) => tree(x, z, s));
-  for (let i = 0; i < 20; i++) place(1.2, (x, z, a, s) => bush(x, z, s * 1.15));
-  // ---------- the jungle outside the line ----------
-  for (let k = 0; k < 70; k++) { const a = jr(0, 6.28), r = jr(44, 95), x = Math.cos(a) * r * 1.25, z = Math.sin(a) * r; if (Math.abs(x) < AX + 3 && Math.abs(z) < AZ + 3) continue; tree(x, z, jr(1.2, 1.8), false); }
-  for (let k = 0; k < 40; k++) { const a = jr(0, 6.28); bush(Math.cos(a) * jr(43, 52), Math.sin(a) * jr(31, 38), jr(1.2, 1.8)); }
+  for (let i = 0; i < 5; i++) place(1.6, (x, z, a, s) => a < 0.5 ? jungleTree(x, z, s) : palm(x, z, s));
+  for (let i = 0; i < 20; i++) place(1.2, (x, z, a, s) => bush(x, z, s));
+  for (let i = 0; i < 14; i++) place(0.8, (x, z, a, s) => fern(x, z, s));
+  // ================= the jungle outside the line =================
+  for (let k = 0; k < 75; k++) { const a = jr(0, 6.28), r = jr(44, 100), x = Math.cos(a) * r * 1.25, z = Math.sin(a) * r; if (Math.abs(x) < AX + 3 && Math.abs(z) < AZ + 3) continue;
+    const far = Math.max(Math.abs(x) - AX, Math.abs(z) - AZ) > 25; if (jr(0, 1) < 0.3) palm(x, z, jr(1.1, 1.5), false); else jungleTree(x, z, jr(1.2, 1.7), false, far); }
+  for (let k = 0; k < 45; k++) { const a = jr(0, 6.28), x = Math.cos(a) * jr(43, 52), z = Math.sin(a) * jr(31, 38); bush(x, z, jr(1.2, 1.7)); fern(x + jr(-2, 2), z + jr(-2, 2), 1.3); }
+  // grass tufts poking out between the stones
+  const tufts = new THREE.InstancedMesh(tuftGeo(7), std(0xffffff, 0.95, 0, { vertexColors: true, side: THREE.DoubleSide }), 2600); let tn = 0;
+  for (let i = 0; i < 8000 && tn < 2600; i++) { const inside = tn < 1500, x = inside ? jr(-AX + 0.5, AX - 0.5) : jr(-75, 75), z = inside ? jr(-AZ + 0.5, AZ - 0.5) : jr(-60, 60);
+    if (!inside && Math.abs(x) < AX + 1 && Math.abs(z) < AZ + 1) continue; if (insideObstacle({ x, y: 0.1, z })) continue;
+    d.position.set(x, 0, z); d.rotation.set(0, jr(0, 3), 0); d.scale.set(jr(1.2, 2.2), jr(0.8, 1.7), jr(1.2, 2.2)); d.updateMatrix();
+    tufts.setMatrixAt(tn, d.matrix); tufts.setColorAt(tn++, col.setHSL(jr(0.2, 0.3), jr(0.35, 0.55), jr(0.35, 0.6), 'srgb')); }
+  tufts.count = tn; tufts.receiveShadow = true; scene.add(tufts);
+
   mergeAll();
-  const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), std(0xffffff, 0.9, 0, { flatShading: true }), leafSpots.length);
-  const d = new THREE.Object3D();
-  leafSpots.forEach(([x, y, z, r, sy], i) => { d.position.set(x, y, z); d.rotation.set(jr(0, 3), jr(0, 3), 0); d.scale.set(r, r * sy, r); d.updateMatrix(); leaves.setMatrixAt(i, d.matrix); leaves.setColorAt(i, leafColors[i % 3]); });
-  leaves.castShadow = leaves.receiveShadow = true; LEAFY.push(leaves); scene.add(leaves);
+  // build the foliage
+  const foliageMat = map => new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75 });
+  const depthMat = map => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45 });
+  const frondGeo = (droop, lift) => { const g = new THREE.PlaneGeometry(1, 0.32, 10, 1); g.translate(0.5, 0, 0); g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getX(i); p.setY(i, t * lift - t * t * droop + Math.abs(p.getZ(i)) * 0.25); } g.computeVertexNormals(); return g; };
+  const mk = (geo, mat, list, depth) => {
+    if (!list.length) return;
+    const m = new THREE.InstancedMesh(geo, mat, list.length); LEAFY.push(m);
+    list.forEach(([mx, c], i) => { m.setMatrixAt(i, mx); m.setColorAt(i, c); });
+    m.castShadow = true; m.receiveShadow = true; if (depth) m.customDepthMaterial = depth; scene.add(m);
+  };
+  mk(new THREE.IcosahedronGeometry(1, 1), std(0xffffff, 0.95), F.cores);
+  mk(new THREE.PlaneGeometry(1, 1), foliageMat(leafTex), F.cards, depthMat(leafTex));
+  mk(frondGeo(0.9, 0.25), foliageMat(palmTex), F.palm, depthMat(palmTex));
+  mk(frondGeo(0.7, 0.55), foliageMat(fernTex), F.fern, depthMat(fernTex));
   scene.children.slice(mark).forEach(o => jungleGroup.add(o));
-  const map = { obs: obstacles.slice(), towers: [], fog: [0xa9c2a8, 35, 190] };
+  const map = { obs: obstacles.slice(), towers: [], fog: [0xa3bda0, 35, 185] };
   obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
   return map;
 })();
