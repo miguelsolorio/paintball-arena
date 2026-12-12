@@ -2394,7 +2394,8 @@ const _footFwd = new THREE.Vector3();
 // Walking / running / strafing / aiming poses, worked out every frame
 function animateCharacter(p, dt) {
   const r = p.mesh.userData;
-  const sp = p.move ? 0 : Math.hypot(p.vel.x, p.vel.z);
+  const runUp = !!(p.move && p.move.type === 'vault' && !p.move.air);   // still running up to a hurdle
+  const sp = p.move && !runUp ? 0 : Math.hypot(p.vel.x, p.vel.z);
   const moving = Math.min(1, sp / 1.5);                         // 0 = standing still, 1 = moving
   const runTarget = clamp((sp - 4) / 2.5, 0, 1);                // 0 = walking, 1 = running
   r.runAmt = (r.runAmt || 0) + (runTarget - (r.runAmt || 0)) * Math.min(1, dt * 6);
@@ -2406,7 +2407,7 @@ function animateCharacter(p, dt) {
     rel = Math.atan2(p.vel.x * rt.x + p.vel.z * rt.z, p.vel.x * fw.x + p.vel.z * fw.z);
     if (Math.abs(rel) > 1.95) { back = true; rel = angleDiff(0, rel - Math.PI); }
   }
-  const hipTarget = p.move ? 0 : -clamp(rel, -1.1, 1.1);
+  const hipTarget = p.move && !runUp ? 0 : -clamp(rel, -1.1, 1.1);
   r.hipYaw += angleDiff(r.hipYaw, hipTarget) * Math.min(1, dt * 10);
   r.hips.rotation.y = r.hipYaw;
   // longer steps when running; step speed matches ground speed so feet don't skate
@@ -2420,7 +2421,8 @@ function animateCharacter(p, dt) {
   const breathe = Math.sin(clock * 2.2 + p.mesh.id) * 0.012;
   for (const L of r.legs) {
     if (p.move && p.move.type === 'slide') L.target.set(L.s * 0.12, L.s > 0 ? -0.82 : -0.5, L.s > 0 ? -0.4 : 0.12);
-    else if (p.move) L.target.set(L.s * 0.13, -0.42, -0.22);
+    else if (p.move && p.move.type === 'vault' && !runUp) { const a = p.move.arc; L.target.set(L.s * 0.12, -0.89 + 0.5 * a + (L.s === p.move.side ? 0.08 * a : 0), (L.s === p.move.side ? -0.3 : 0.05) * a); }
+    else if (p.move && !runUp) L.target.set(L.s * 0.13, -0.42, -0.22);
     else {
       const ph = p.gait + (L.s > 0 ? Math.PI : 0);
       const swing = Math.max(0, Math.cos(ph) * (back ? -1 : 1));       // foot is in the air, coming forward
@@ -3783,9 +3785,10 @@ const crouchOn = [false, false]; // crouch switched on for P1 / P2
 // How much a player is leaning/spinning/dropping right now (used by the body, camera and hitbox)
 function moveAmount(p) {
   const m = p.move;
-  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE - 0.62 * (p.crouch || 0), tilt: 0, hitH: 2.25 };
+  const dip = 0.12 * Math.sin(Math.PI * (p.landDip || 0));   // knees bend a little when you land
+  if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE - 0.62 * (p.crouch || 0) - dip, tilt: 0, hitH: 2.25 };
   const k = Math.min(1, m.t / m.dur);
-  if (m.type === 'vault') { const a = Math.sin(k * Math.PI); return { lean: 0.35 * a, spin: 0, drop: 0.3 * a, eye: EYE - 0.35 * a, tilt: 0, hitH: 1.8 }; }
+  if (m.type === 'vault') { const a = m.arc || 0; return { lean: 0.15 * a, spin: m.side * 0.45 * a, drop: 0.1 * a, eye: EYE - 0.3 * a, tilt: -m.side * 0.09 * a, hitH: 1.9 }; }   // side hop: body swings sideways, view tilts a touch
   if (m.type === 'slide') {
     const e = Math.min(1, k * 6, (1 - k) * 5); // drop fast, hold, pop back up
     return { lean: 1.0 * e, spin: 0, drop: 0.45 * e, eye: EYE - 0.8 * e, tilt: 0.06 * e, hitH: 1.15 };
@@ -3819,8 +3822,13 @@ function tryVault(p, dx, dz) {
       const e = d + 0.1, lx = p.pos.x + dx * e, lz = p.pos.z + dz * e;
       if (blockTop(lx, lz, y, R) !== null) continue;
       const y1 = floorAt(lx, lz, Math.max(y, top));
-      p.move = { type: 'vault', t: 0, dur: 0.32 + e * 0.07, x0: p.pos.x, z0: p.pos.z, y0: y, x1: lx, z1: lz, y1, peak: top + 0.2 };
-      p.vy = 0; p.air = false; sfx.jump();
+      const speed = clamp(Math.hypot(p.vel.x, p.vel.z), 6.5, 10.5);   // keep your running speed
+      const off = Math.max(0, start - 0.5), uA = off / e;               // run up to the obstacle, then hop
+      const rt = rightOf(p.yaw), sd = dx * rt.x + dz * rt.z;
+      p.vaultSide = Math.abs(sd) > 0.3 ? Math.sign(sd) : -(p.vaultSide || 1);   // strafing picks the side, otherwise alternate
+      p.move = { type: 'vault', t: 0, dur: e / speed, x0: p.pos.x, z0: p.pos.z, y0: y, x1: lx, z1: lz, y1, uA,
+        lift: Math.max(0.35, top + 0.15 - (y + y1) / 2), side: p.vaultSide, air: false, arc: 0 };
+      p.vy = 0; p.air = false;
       return true;
     }
   }
@@ -4074,11 +4082,14 @@ function updatePlayer(p, dt, frozen) {
   }
   const vm = p.move && p.move.type === 'vault' ? p.move : null;
   if (vm) {   // hurdling: fly along a smooth arc over the obstacle
-    const k = Math.min(1, vm.t / vm.dur), base = vm.y0 + (vm.y1 - vm.y0) * k, lift = Math.max(0, vm.peak - Math.min(vm.y0, vm.y1));
-    p.pos.x = vm.x0 + (vm.x1 - vm.x0) * k; p.pos.z = vm.z0 + (vm.z1 - vm.z0) * k;
-    p.pos.y = Math.max(base, Math.min(vm.y0, vm.y1) + lift * (1 - (2 * k - 1) ** 4));
+    const k = Math.min(1, vm.t / vm.dur), u = vm.uA >= 1 ? 1 : clamp((k - vm.uA) / (1 - vm.uA), 0, 1);
+    p.pos.x = vm.x0 + (vm.x1 - vm.x0) * k; p.pos.z = vm.z0 + (vm.z1 - vm.z0) * k;   // same speed the whole way: no stop-and-go
+    if (k >= vm.uA && !vm.air) { vm.air = true; sfx.jump(); }
+    vm.arc = Math.sin(Math.PI * u);
+    const ease = u * u * (3 - 2 * u);
+    p.pos.y = vm.y0 + (vm.y1 - vm.y0) * ease + vm.lift * Math.pow(vm.arc, 0.7);
     p.vel.set((vm.x1 - vm.x0) / vm.dur, 0, (vm.z1 - vm.z0) / vm.dur);
-    if (k >= 1) { p.move = null; p.moveCd = 0.25; p.pos.y = vm.y1; p.vel.multiplyScalar(0.5); resolveCircle(p.pos, p.human ? 0.34 : 0.45); sfx.land(); }
+    if (k >= 1) { p.move = null; p.moveCd = 0.2; p.pos.y = vm.y1; p.visY = vm.y1; p.landDip = 1; resolveCircle(p.pos, p.human ? 0.34 : 0.45); sfx.land(); }
   } else {
   p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
   resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
@@ -4101,10 +4112,11 @@ function updatePlayer(p, dt, frozen) {
     p.vel.x *= 0.5; p.walk += CLIMB_SPEED * dt * 2.2 * Math.abs(toward);
   } else if (p.air) {   // jumping: up, then back down onto whatever is below
     p.vy -= FALL_G * dt; p.pos.y += p.vy * dt;
-    if (p.vy <= 0 && p.pos.y <= fl) { p.pos.y = fl; p.vy = 0; p.air = false; sfx.land(); }
+    if (p.vy <= 0 && p.pos.y <= fl) { p.pos.y = fl; p.vy = 0; p.air = false; p.landDip = 1; sfx.land(); }
   } else if (fl >= p.pos.y - STEP_H) { p.pos.y = fl; p.vy = 0; }
   else { p.vy = (p.vy || 0) - FALL_G * dt; p.pos.y = Math.max(fl, p.pos.y + p.vy * dt); }
-  p.visY = (p.visY || 0) + (p.pos.y - (p.visY || 0)) * Math.min(1, dt * 14); // smooth for the eyes
+  p.visY = vm ? p.pos.y : (p.visY || 0) + (p.pos.y - (p.visY || 0)) * Math.min(1, dt * 14); // smooth for the eyes (the hurdle arc is already smooth)
+  p.landDip = Math.max(0, (p.landDip || 0) - dt * 5);
   if (p.heldNade) { if (inp.fire && !p.carrying) throwNade(p); }   // holding a grenade: click throws it
   else if (inp.fire && p.fireCd <= 0 && !p.carrying) {
     if (inp.aim) fire(p, inp.aim.x, inp.aim.y, inp.aim.z);
@@ -4539,7 +4551,7 @@ function updateCamera(h) {
     const sp = Math.hypot(h.vel.x, h.vel.z);
     const bob = Math.sin(h.walk * 2) * 0.04 * Math.min(1, sp / 5);
     const mv = moveAmount(h);
-    c.position.set(h.pos.x, h.visY + mv.eye + (h.move ? 0 : bob), h.pos.z);
+    c.position.set(h.pos.x, h.visY + mv.eye + (h.move ? (h.move.type === 'vault' ? bob * (1 - h.move.arc) : 0) : bob), h.pos.z);
     c.rotation.set(h.pitch, h.yaw, mv.tilt);
   } else {
     // float up and look at where you got splatted
@@ -4553,9 +4565,10 @@ function updateCamera(h) {
   vm.visible = h.alive && (h.zoom || 0) < 0.5; // gun goes away when you look through the scope
   if (vm.userData.nade) vm.userData.nade.visible = !h.heldNade || nadeReady(h, h.heldNade.id); // hand is empty while it recharges
   vm.userData.recoil *= 0.8;
-  const sp = Math.hypot(h.vel.x, h.vel.z), k = h.move ? 0 : Math.min(1, sp / 6);
-  vm.position.set(Math.cos(h.walk) * 0.014 * k, -Math.abs(Math.sin(h.walk)) * 0.018 * k - (h.move ? 0.05 : 0), vm.userData.recoil);
-  vm.rotation.set(vm.userData.recoil * 1.5, 0, Math.sin(h.walk) * 0.012 * k);
+  const hop = h.move && h.move.type === 'vault' ? h.move : null, ha = hop ? hop.arc || 0 : 0;
+  const sp = Math.hypot(h.vel.x, h.vel.z), k = h.move && !hop ? 0 : Math.min(1, sp / 6) * (1 - ha);
+  vm.position.set(Math.cos(h.walk) * 0.014 * k + (hop ? -hop.side * 0.03 * ha : 0), -Math.abs(Math.sin(h.walk)) * 0.018 * k - (h.move ? (hop ? 0.07 * ha : 0.05) : 0), vm.userData.recoil);
+  vm.rotation.set(vm.userData.recoil * 1.5 + 0.12 * ha, 0, Math.sin(h.walk) * 0.012 * k + (hop ? hop.side * 0.25 * ha : 0));
 }
 
 function render() {
