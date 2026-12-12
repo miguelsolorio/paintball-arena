@@ -704,7 +704,7 @@ function rope(ax, ay, az, bx, bz) {
   const st = new THREE.Mesh(stakeGeo, stakeMat); st.position.set(bx, 0.05, bz); scene.add(st);
 }
 function addBox(x, z, w, d, h, style) {
-  obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h });
+  obstacles.push({ kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h, edge: style === 'edge' || undefined });
   if (style === 'edge') return; // outer walls are invisible – the nets show where they are
   if (style === 'crate') { // wooden crate with softened edges
     const m = shadowy(new THREE.Mesh(roundedBoxGeo(w, h, d, 0.05, 2), crateMat)); m.position.set(x, h / 2, z); scene.add(m);
@@ -940,6 +940,7 @@ function ctfReset(on) {
 
 // Trees & hills outside the arena
 const LEAFY = [];   // leaf meshes (the thermal scope sees through them)
+const LADDERS = []; // ladders that catch paint on their rungs + rails
 const _arenaMark2 = scene.children.length;
 {
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 1, 7); trunkGeo.translate(0, 0.5, 0);
@@ -1241,8 +1242,10 @@ const FOREST_MAP = (() => {
     // the ladder (walk into it and keep going forward to climb)
     const LZ = zEdge + dir * 0.08, LTOP = H + 1.15;
     ob(0, zEdge + dir * 0.05, 1.0, 0.1, 0, H - 0.5, { noBall: true });
-    for (const s of [-1, 1]) box(0.07, LTOP, 0.07, ladderWood, s * 0.42, LTOP / 2, LZ);
-    for (let y = 0.3; y < H + 0.05; y += 0.38) box(0.84, 0.05, 0.06, ladderWood, 0, y, LZ);
+    const lad = { group: forestGroup, x: 0, z: LZ, top: LTOP, rungs: [], vis: [] };
+    for (const s of [-1, 1]) lad.vis.push(box(0.07, LTOP, 0.07, ladderWood, s * 0.42, LTOP / 2, LZ));
+    for (let y = 0.3; y < H + 0.05; y += 0.38) { lad.vis.push(box(0.84, 0.05, 0.06, ladderWood, 0, y, LZ)); lad.rungs.push(y); }
+    LADDERS.push(lad);
     TOWERS.push({
       tz, h: H, dir, zEdge, foot: { x: 0, z: zEdge + dir * 1.9 }, mid: { x: 0, z: zEdge + dir * 0.6 }, entry: { x: 0, z: zEdge - dir * 0.9 },
       ladder: { x: 0, z0: zEdge, z1: zEdge + dir * 1.25, top: H + 0.02, dir },
@@ -2571,7 +2574,7 @@ const _dA = new THREE.Vector3(), _dB = new THREE.Vector3(), _dC = new THREE.Vect
 function decalGeometry(meshes, point, normal, size) {
   _dProj.position.copy(point); _dProj.lookAt(point.x + normal.x, point.y + normal.y, point.z + normal.z);
   _dProj.rotateZ(Math.random() * Math.PI * 2); _dProj.updateMatrix(); _dInv.copy(_dProj.matrix).invert();
-  const half = size / 2, depth = Math.max(0.35, size * 0.45);
+  const half = size / 2, depth = Math.max(0.35, size * 0.45), reach = Math.hypot(half, half, depth) + 0.05;
   let tris = [];
   for (const mesh of meshes) {
     const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, I = g.index;
@@ -2584,8 +2587,13 @@ function decalGeometry(meshes, point, normal, size) {
     };
     for (let k = 0; k < cnt; k += 3) {
       // quick reject: only triangles near the hit point
-      const i0 = I ? I.getX(k) : k; _dA.set(P.getX(i0), P.getY(i0), P.getZ(i0)).applyMatrix4(mesh.matrixWorld);
-      if (_dA.distanceToSquared(point) > (size * 1.6 + 1.5) ** 2) continue;
+      const i0 = I ? I.getX(k) : k, i1 = I ? I.getX(k + 1) : k + 1, i2 = I ? I.getX(k + 2) : k + 2;
+      _dA.set(P.getX(i0), P.getY(i0), P.getZ(i0)).applyMatrix4(mesh.matrixWorld);
+      _dB.set(P.getX(i1), P.getY(i1), P.getZ(i1)).applyMatrix4(mesh.matrixWorld);
+      _dC.set(P.getX(i2), P.getY(i2), P.getZ(i2)).applyMatrix4(mesh.matrixWorld);
+      let dd = 0; for (const ax of ['x', 'y', 'z']) { const lo = Math.min(_dA[ax], _dB[ax], _dC[ax]), hi = Math.max(_dA[ax], _dB[ax], _dC[ax]), q = point[ax];
+        const e = q < lo ? lo - q : q > hi ? q - hi : 0; dd += e * e; }
+      if (dd > reach * reach) continue;
       const a = vert(k), b = vert(k + 1), c = vert(k + 2);
       _dFN.subVectors(b.w, a.w).cross(_dB.subVectors(c.w, a.w)).normalize();
       if (_dFN.dot(normal) < 0.05) continue;                // skip the back side
@@ -2637,11 +2645,54 @@ function hitVisible(o, b) {
 function addDecalSplat(o, b, size) {
   const h = hitVisible(o, b); if (!h) return null;
   const geo = decalGeometry(o.vis, h.point, h.normal, size); if (!geo) return null;
+  placeDecal(geo, b.team);
+  return h.point;
+}
+function placeDecal(geo, team) {
   const m = nextSplatMesh();
-  m.geometry = geo; m.material = splatMats[b.team][(Math.random() * 4) | 0];
+  m.geometry = geo; m.material = splatMats[team][(Math.random() * 4) | 0];
   m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.visible = true;
   splats.push(m);
-  return h.point;
+}
+// Blocky things (steps, decks, walls) get an invisible copy of their box, so paint can wrap over their edges
+const _proxyMat = new THREE.MeshBasicMaterial();
+function boxProxy(o) {
+  if (!o._proxy) {
+    const y0 = o.y0 || 0, m = new THREE.Mesh(new THREE.BoxGeometry(o.maxX - o.minX + 0.04, o.h - y0 + 0.04, o.maxZ - o.minZ + 0.04), _proxyMat);
+    m.position.set((o.minX + o.maxX) / 2, (y0 + o.h) / 2, (o.minZ + o.maxZ) / 2); m.updateMatrixWorld(true); o._proxy = m;
+  }
+  return o._proxy;
+}
+function surfacesNear(pt, size) {
+  const R = size * 0.75 + 0.15, out = [];
+  for (const o of obstacles) {
+    if (o.noBall || o.edge || o.h - (o.y0 || 0) < 0.05) continue;
+    let dd;
+    if (o.kind === 'box') { const ex = Math.max(o.minX - pt.x, 0, pt.x - o.maxX), ez = Math.max(o.minZ - pt.z, 0, pt.z - o.maxZ), ey = Math.max((o.y0 || 0) - pt.y, 0, pt.y - o.h); dd = ex * ex + ey * ey + ez * ez; }
+    else { const e = Math.max(0, Math.hypot(pt.x - o.x, pt.z - o.z) - o.r), ey = Math.max((o.y0 || 0) - pt.y, 0, pt.y - o.h); dd = e * e + ey * ey; }
+    if (dd > R * R) continue;
+    if (o.vis) out.push(...o.vis); else if (o.kind === 'box') out.push(boxProxy(o));
+  }
+  return out;
+}
+// Paint hitting a ladder lands on the rungs and side rails (balls that go between the rungs fly through)
+function ladderHit(b) {
+  const q = b.prev, p = b.pos;
+  for (const L of LADDERS) {
+    if (!L.group.visible) continue;
+    const a = q.z - L.z, c = p.z - L.z; if (a * c > 0 || a === c) continue;   // didn't cross the ladder this step
+    const t = a / (a - c), x = q.x + (p.x - q.x) * t, y = q.y + (p.y - q.y) * t, R = 0.11;
+    if (Math.abs(x - L.x) > 0.5 || y < 0 || y > L.top) continue;
+    const rail = Math.abs(Math.abs(x - L.x) - 0.42) < R; let rung = false;
+    for (const ry of L.rungs) if (Math.abs(y - ry) < R) rung = true;
+    if (!rail && !rung) continue;
+    const n = new THREE.Vector3().subVectors(q, p).normalize(), pt = new THREE.Vector3(x, y, L.z);
+    const geo = decalGeometry(L.vis, pt, n, rung ? rand(0.5, 0.75) : rand(0.28, 0.4));   // a thin rail only gets a small blob
+    if (geo) placeDecal(geo, b.team);
+    burst(x, y, L.z, b.team, 4, 1.5); sfx.splat(volAt(x, L.z) * 0.5);
+    return true;
+  }
+  return false;
 }
 function addSplat(x, y, z, nx, ny, nz, team, size) {
   const m = nextSplatMesh();
@@ -3599,6 +3650,7 @@ function updateBalls(dt) {
         const weak = bossCoreHit(p);
         if (weak || bossHit(p)) { hurtBoss(weak ? WEAK_MULT : 1, p.x, p.y, p.z); if (weak) weakSpotFx(b.owner); dead = true; break; }
       }
+      if (LADDERS.length && ladderHit(b)) { dead = true; break; }
       const o = insideObstacle(p);
       if (o) { splatOnObstacle(o, b); dead = true; break; }
       for (const pl of players) {
@@ -3616,6 +3668,7 @@ function updateBalls(dt) {
     else b.mesh.position.copy(b.pos);
   }
 }
+const _wN = new THREE.Vector3();
 function splatOnObstacle(o, b) {
   const q = b.prev, p = b.pos; let nx = 0, ny = 0, nz = 0, x = p.x, y = p.y, z = p.z;
   if (q.y >= o.h) { ny = 1; y = o.h; }
@@ -3630,6 +3683,11 @@ function splatOnObstacle(o, b) {
   if (o.vis) { // paint wraps onto the real curved surface
     const at = addDecalSplat(o, b, rand(0.7, 1.15));
     if (at) { x = at.x; y = at.y; z = at.z; }
+  } else if (o.kind === 'box' && !o.edge) { // paint bends over the edges of steps, decks and walls instead of sticking out flat
+    const n = new THREE.Vector3().subVectors(q, p).normalize().multiplyScalar(0.7).add(_wN.set(nx, ny, nz));
+    if (ny >= 0) n.y += 0.5;
+    const size = rand(0.6, 1.1), pt = new THREE.Vector3(x, y, z), geo = decalGeometry(surfacesNear(pt, size), pt, n.normalize(), size);
+    if (geo) placeDecal(geo, b.team); else addSplat(x, y, z, nx, ny, nz, b.team, size);
   } else addSplat(x, y, z, nx, ny, nz, b.team, rand(0.6, 1.1));
   burst(x, y, z, b.team, 4, 1.5);
   sfx.splat(volAt(x, z) * 0.5);
