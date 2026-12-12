@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruins Map Ideas – Paintball Arena</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff; }
+  canvas { display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #ui { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #ui button { font: inherit; font-weight: 800; padding: 9px 14px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); background: rgba(15,20,32,.75); color: #fff; cursor: pointer; }
+  #ui button.on { background: linear-gradient(90deg, #2f7bff, #ff3b3b); border-color: transparent; }
+  #name { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 6px #000; pointer-events: none; width: 90%; }
+  #name b { display: block; font-family: 'Arial Black', Impact, sans-serif; font-size: 30px; letter-spacing: 1px; }
+  #name span { opacity: .9; font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="ui"></div>
+<div id="name"><b></b><span></span></div>
+<script src="lib/three.min.js"></script>
+<script>
+// Quick 3D previews of 5 ancient-ruins map ideas. Drag to look around, scroll to zoom.
+const AX = 40, AZ = 28;
+const MAPS = [
+  { name: '1. Temple Courtyard', desc: 'Big broken temple in the middle, rings of columns, crumbly walls', theme: 'temple' },
+  { name: '2. Colosseum', desc: 'Half-fallen round arena of arches, rubble piles inside', theme: 'colo' },
+  { name: '3. Jungle Ruins', desc: 'Mossy stones, a stepped pyramid, trees growing through the cracks', theme: 'jungle' },
+  { name: '4. Sunken City Streets', desc: 'Broken houses and alleys, a water canal with 3 bridges', theme: 'city' },
+  { name: '5. Desert Pillars', desc: 'Sandy ruins, a giant fallen statue, toppled columns, a big arch', theme: 'desert' },
+];
+const THEMES = {
+  temple: { sky: 0x9cc8ef, fog: 0xb8d4ea, sun: 0xfff1d6, cob: ['#a69d8b', '#5f584c'], dirt: '#7a6a52', outside: 0x5c8a3e, stone: 0xb3a994, marble: 0xe9e2d0, missing: .06, moss: 0 },
+  colo:   { sky: 0xa9cbe8, fog: 0xd3d8d6, sun: 0xffe9c4, cob: ['#b09a7d', '#65584a'], dirt: '#8a7050', outside: 0x7c8c4e, stone: 0xc2a882, marble: 0xddcfb4, missing: .1, moss: 0 },
+  jungle: { sky: 0x9fc4b0, fog: 0x9fbaa4, sun: 0xfff4d0, cob: ['#8c9581', '#454d3d'], dirt: '#4f4630', outside: 0x2f5a26, stone: 0x8a927a, marble: 0xb7b9a2, missing: .12, moss: .5 },
+  city:   { sky: 0x8fb4d6, fog: 0xa9bccd, sun: 0xfff3e0, cob: ['#9a9ca5', '#53555e'], dirt: '#6a6458', outside: 0x55794a, stone: 0xa9a59b, marble: 0xd9d5cb, missing: .08, moss: .1 },
+  desert: { sky: 0xa8cdf0, fog: 0xe8d6b2, sun: 0xfff0d0, cob: ['#cdb48a', '#8a7552'], dirt: '#dcc394', outside: 0xd9bd88, stone: 0xd2b98c, marble: 0xeadbb8, missing: .32, moss: 0 },
+};
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 600);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x6b5a40, 0.65); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.35); sun.position.set(-40, 60, 30); sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 50, bottom: -50, far: 200 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+let world = new THREE.Group(); scene.add(world);
+
+// ---------- helpers ----------
+let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rand = (a, b) => a + rnd() * (b - a);
+const tex = (w, h, draw, rx = 1, ry = 1) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; };
+const shade = (hex, k) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return '#' + c.getHexString(); };
+function cobbleTex(T) {
+  return tex(1024, 1024, (g, w, h) => {
+    g.fillStyle = T.cob[1]; g.fillRect(0, 0, w, h);
+    const rows = 16, rh = h / rows;
+    for (let r = 0; r < rows; r++) { let x = -rand(0, 40);
+      while (x < w) { const sw = rand(48, 84), y = r * rh;
+        if (rnd() < T.missing) {   // missing stone: dirt with pebbles
+          g.fillStyle = T.dirt; g.fillRect(x, y, sw, rh);
+          for (let k = 0; k < 6; k++) { g.fillStyle = shade(T.dirt, rand(-.08, .06)); g.beginPath(); g.arc(x + rand(4, sw - 4), y + rand(4, rh - 4), rand(2, 5), 0, 7); g.fill(); }
+        } else {
+          const c = shade(T.cob[0], rand(-.09, .07)); g.fillStyle = c;
+          const px = x + rand(2, 5), py = y + rand(2, 5), pw = sw - rand(4, 9), ph = rh - rand(4, 9), rr = rand(6, 14);
+          g.beginPath(); g.roundRect(px, py, pw, ph, rr); g.fill();
+          g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.roundRect(px + 2, py + 2, pw - 8, ph * .35, rr); g.fill();
+          g.fillStyle = 'rgba(0,0,0,.12)'; g.beginPath(); g.roundRect(px + 4, py + ph * .7, pw - 6, ph * .28, rr); g.fill();
+          for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(0,0,0,${rand(.03, .1)})`; g.fillRect(px + rand(0, pw), py + rand(0, ph), rand(1, 4), rand(1, 4)); }
+          if (rnd() < .18) { g.strokeStyle = 'rgba(30,25,20,.55)'; g.lineWidth = 1.5; g.beginPath(); let cx = px + rand(0, pw), cy = py; g.moveTo(cx, cy); while (cy < py + ph) { cx += rand(-6, 6); cy += rand(4, 9); g.lineTo(cx, cy); } g.stroke(); }
+        }
+        x += sw; }
+    }
+    if (T.moss) for (let k = 0; k < 900 * T.moss; k++) { g.fillStyle = `rgba(${60 + rand(0, 30)},${100 + rand(0, 40)},${40 + rand(0, 20)},${rand(.25, .6)})`; g.beginPath(); g.arc(rand(0, w), rand(0, h), rand(3, 14), 0, 7); g.fill(); }
+    for (let k = 0; k < 10; k++) { g.strokeStyle = 'rgba(25,20,15,.5)'; g.lineWidth = rand(1.5, 3); g.beginPath(); let x = rand(0, w), y = rand(0, h); g.moveTo(x, y); for (let j = 0; j < 8; j++) { x += rand(-30, 30); y += rand(-30, 30); g.lineTo(x, y); } g.stroke(); }
+  }, 5, 3.5);
+}
+function blockTex(hex, moss) {
+  return tex(256, 256, (g, w, h) => {
+    g.fillStyle = shade(hex, -.22); g.fillRect(0, 0, w, h);
+    const rows = 6, rh = h / rows;
+    for (let r = 0; r < rows; r++) { let x = r % 2 ? -32 : 0; while (x < w) { const bw = rand(52, 80);
+      g.fillStyle = shade(hex, rand(-.08, .06)); g.fillRect(x + 2, r * rh + 2, bw - 4, rh - 4);
+      for (let k = 0; k < 20; k++) { g.fillStyle = `rgba(0,0,0,${rand(.03, .12)})`; g.fillRect(x + rand(2, bw - 4), r * rh + rand(2, rh - 4), rand(1, 5), rand(1, 4)); }
+      x += bw; } }
+    if (moss) for (let k = 0; k < 120 * moss; k++) { g.fillStyle = `rgba(70,${110 + rand(0, 40)},45,${rand(.3, .7)})`; g.beginPath(); g.arc(rand(0, w), h - rand(0, h) * rand(0, 1), rand(3, 10), 0, 7); g.fill(); }
+  });
+}
+let MAT = {};
+function boxGeo(w, h, d, s = 2.4) {   // box whose texture stays the same size no matter how big the box is
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / s, uv.getY(i) * dims[f][1] / s); }
+  return g;
+}
+const mesh = (geo, mat, x = 0, y = 0, z = 0, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; world.add(m); return m; };
+const block = (x, y, z, w, h, d, ry = 0, mat = MAT.wall) => mesh(boxGeo(w, h, d), mat, x, y + h / 2, z, ry);
+function brokenWall(x, z, len, h, ry = 0, mat = MAT.wall) {   // a wall with a jagged, crumbled top + fallen blocks at its feet
+  const n = Math.max(2, Math.round(len / 1.2)), seg = len / n, c = Math.cos(ry), s = Math.sin(ry);
+  for (let i = 0; i < n; i++) {
+    const t = (i + .5) / n, prof = Math.sin(t * Math.PI) * .55 + .45, hh = Math.max(.5, h * prof * rand(.55, 1.05));
+    const o = (i + .5) * seg - len / 2; block(x + c * o, 0, z - s * o, seg + .02, hh, .9, ry, mat);
+  }
+  for (let k = 0; k < Math.round(len / 2); k++) { const o = rand(-len / 2, len / 2), side = rand(.8, 1.8) * (rnd() < .5 ? -1 : 1);
+    const b = block(x + c * o + s * side, 0, z - s * o + c * side, rand(.5, 1), rand(.35, .6), rand(.4, .7), rand(0, 3), mat); b.rotation.z = rand(-.3, .3); }
+}
+function column(x, z, h, broken, mat = MAT.marble, r = .55) {
+  block(x, 0, z, r * 2.6, .35, r * 2.6, 0, mat);
+  const hh = broken ? h * rand(.25, .65) : h;
+  mesh(new THREE.CylinderGeometry(r * .92, r, hh, 16), mat, x, .35 + hh / 2, z);
+  if (!broken) { block(x, .35 + hh, z, r * 2.5, .3, r * 2.5, 0, mat); mesh(new THREE.CylinderGeometry(r * 1.15, r * .92, .3, 16), mat, x, .2 + hh, z); }
+  else { const top = mesh(new THREE.CylinderGeometry(r * .92, r * .92, .45, 8), mat, x + .1, .45 + hh, z); top.rotation.set(rand(-.35, .35), 0, rand(-.35, .35));
+    fallenColumn(x + rand(-2.5, 2.5), z + rand(-2.5, 2.5), h - hh, rand(0, 3), mat, r); }
+}
+function fallenColumn(x, z, len, ry, mat = MAT.marble, r = .55) {
+  const drums = Math.max(1, Math.round(len / 1.6)), c = Math.cos(ry), s = Math.sin(ry);
+  for (let i = 0; i < drums; i++) { const o = (i - (drums - 1) / 2) * (len / drums + .12), sj = rand(-.15, .15);
+    const m = mesh(new THREE.CylinderGeometry(r * .92, r * .95, len / drums - .05, 14), mat, x + c * o - s * sj, r * .93, z - s * o - c * sj);
+    m.rotation.set(0, ry, Math.PI / 2 + rand(-.05, .05), 'YXZ'); }
+}
+function rubble(x, z, n = 8, spread = 1.8, mat = MAT.wall) {
+  for (let k = 0; k < n; k++) { const sz = rand(.25, .7), m = mesh(new THREE.DodecahedronGeometry(sz, 0), mat, x + rand(-spread, spread), sz * .6, z + rand(-spread, spread)); m.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); m.scale.y = rand(.5, .9); }
+}
+function arch(x, z, ry, span = 3.2, h = 3.4, mat = MAT.wall, thick = 1.1) {
+  const c = Math.cos(ry), s = Math.sin(ry), half = span / 2 + .4;
+  for (const sd of [-1, 1]) block(x + c * half * sd, 0, z - s * half * sd, .8, h, thick, ry, mat);
+  const a = mesh(new THREE.TorusGeometry(span / 2 + .4, .4, 4, 12, Math.PI), mat, x, h, z, ry); a.scale.z = thick / .8; a.rotation.z = 0;
+  block(x, h + span / 2 + .2, z, span + 1.6, .6, thick, ry, mat);
+}
+function tree(x, z, s = 1) {
+  mesh(new THREE.CylinderGeometry(.25 * s, .4 * s, 6 * s, 8), MAT.bark, x, 3 * s, z);
+  for (let k = 0; k < 5; k++) { const m = mesh(new THREE.IcosahedronGeometry(rand(1.6, 2.4) * s, 1), MAT.leaf, x + rand(-1.4, 1.4) * s, rand(5.5, 7.5) * s, z + rand(-1.4, 1.4) * s); m.material = MAT.leafs[k % 3]; }
+}
+function vine(x, y, z, len) { for (let k = 0; k < 3; k++) mesh(new THREE.CylinderGeometry(.05, .07, len * rand(.6, 1), 5), MAT.leafs[k % 3], x + rand(-.4, .4), y - len / 2, z + rand(-.2, .2)); }
+function flag(x, team) {
+  const col = team ? 0xe8323a : 0x2f7bff;
+  const pad = mesh(new THREE.CylinderGeometry(2.2, 2.4, .25, 28), new THREE.MeshStandardMaterial({ color: col, roughness: .6 }), x, .12, 0);
+  mesh(new THREE.CylinderGeometry(.08, .08, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: .6, roughness: .3 }), x, 2.1, 0);
+  const cloth = mesh(new THREE.PlaneGeometry(1.8, 1.1, 8, 4), new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: .7 }), x + (team ? -.9 : .9), 3.55, 0);
+  const p = cloth.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3) * .12);
+  const zone = mesh(new THREE.PlaneGeometry(10, 18), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .18, depthWrite: false }), team ? AX - 5 : -AX + 5, .03, 0); zone.rotation.x = -Math.PI / 2; zone.castShadow = false;
+}
+
+// ---------- ground + border line ----------
+function ground(T, theme) {
+  const cob = new THREE.MeshStandardMaterial({ map: cobbleTex(T), roughness: .92 });
+  if (theme === 'city') {   // leave a gap for the canal
+    for (const sd of [-1, 1]) { const g = mesh(new THREE.PlaneGeometry(AX - 3, AZ * 2), cob, sd * (AX + 3) / 2, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false; }
+  } else { const g = mesh(new THREE.PlaneGeometry(AX * 2, AZ * 2), cob); g.rotation.x = -Math.PI / 2; g.castShadow = false; }
+  const om = new THREE.MeshStandardMaterial({ color: T.outside, roughness: 1 });   // ground outside the field (4 pieces, so the canal isn't covered)
+  for (const [w, d, x, z] of [[500, 250, 0, -AZ - 125], [500, 250, 0, AZ + 125], [250, AZ * 2, -AX - 125, 0], [250, AZ * 2, AX + 125, 0]]) { const o = mesh(new THREE.PlaneGeometry(w, d), om, x, -.02, z); o.rotation.x = -Math.PI / 2; o.castShadow = false; }
+  const line = new THREE.MeshBasicMaterial({ color: 0xfff3c8 });
+  for (const [w, d, x, z] of [[AX * 2 + .5, .5, 0, -AZ], [AX * 2 + .5, .5, 0, AZ], [.5, AZ * 2, -AX, 0], [.5, AZ * 2, AX, 0]]) { const m = mesh(new THREE.BoxGeometry(w, .06, d), line, x, .03, z); m.castShadow = false; }
+}
+
+// ---------- the 5 maps ----------
+const BUILD = {
+  temple() {
+    for (const [w, d, y] of [[30, 20, 0], [27.5, 17.5, .5], [25, 15, 1]]) block(0, y, 0, w, .5, d, 0, MAT.marbleBlock);
+    const top = 1.5;
+    for (let i = 0; i < 7; i++) for (const z of [-6.2, 6.2]) { const x = -10.5 + i * 3.5, br = rnd() < .35; columnOn(x, z, top, 7, br); }
+    for (const x of [-10.5, 10.5]) for (const z of [-2.1, 2.1]) columnOn(x, z, top, 7, rnd() < .4);
+    // roof beams on the standing side + a fallen pediment
+    block(-3.5, top + 7.65, -6.2, 17, .9, 1.6, 0, MAT.marbleBlock);
+    const ped = mesh(new THREE.CylinderGeometry(2.4, 2.4, 9, 3), MAT.marbleBlock, 13, 1.25, 11, 0); ped.rotation.set(0, .5, Math.PI / 2, 'YXZ');
+    lift(top, () => { brokenWall(-3, 0, 9, 3.5, 0); brokenWall(4, -1.5, 4, 2.6, Math.PI / 2); });   // inner room walls up on the temple floor
+    // cover around the courtyard
+    [[-24, -16, 9, 3, 0], [22, 15, 10, 3, 0], [-20, 13, 7, 2.6, Math.PI / 2], [19, -13, 7, 2.6, Math.PI / 2], [-6, -21, 8, 2.4, 0], [5, 21, 8, 2.4, 0], [-29, 2, 6, 2.2, Math.PI / 2], [29, -3, 6, 2.2, Math.PI / 2]].forEach(a => brokenWall(...a));
+    [[-14, -20], [14, 20], [-26, 20], [26, -20], [-31, -9, 1], [31, 9, 1]].forEach(([x, z, b]) => column(x, z, 6, b !== undefined ? !!b : rnd() < .5));
+    fallenColumn(-14, 13, 6, .4); fallenColumn(15, -19, 6, -.8); rubble(-18, -6); rubble(17, 7); rubble(9, -12, 6); rubble(-9, 12, 6);
+  },
+  colo() {
+    const RX = 27, RZ = 19.5, N = 34;
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2, x = Math.cos(a) * RX, z = Math.sin(a) * RZ, ry = Math.atan2(-Math.sin(a) * RX, Math.cos(a) * RZ) + Math.PI / 2;
+      const gate = Math.abs(Math.cos(a)) > .97 || [6, 7, 15, 23, 24, 30].includes(i);
+      if (gate) { rubble(x, z, 7, 1.6); continue; }
+      arch(x, z, ry, 2.6, 3.2, MAT.wall, 1.2);
+      if (Math.sin(a * 3 + 1) > -.2 && rnd() < .75) { const m0 = world.children.length; arch(x, z, ry, 2.6, 2.4, MAT.wall, 1.1); world.children.slice(m0).forEach(m => m.position.y += 5.4); }
+    }
+    // inside: cover
+    [[-9, -7, 6, 2.6, 0], [9, 7, 6, 2.6, 0], [-14, 6, 5, 2.4, Math.PI / 2], [14, -6, 5, 2.4, Math.PI / 2], [0, -12, 7, 2.2, 0], [0, 12, 7, 2.2, 0]].forEach(a => brokenWall(...a));
+    mesh(new THREE.CylinderGeometry(3, 3.4, .8, 24), MAT.marbleBlock, 0, .4, 0); column(0, 0, 6, true);
+    fallenColumn(-5, 2, 6, 1.2); fallenColumn(6, -2, 6, 1.9); rubble(-18, -10, 10, 2.4); rubble(18, 10, 10, 2.4);
+    // outside the ring: bases + a bit of cover
+    [[-33, -12, 5, 2.4, Math.PI / 2], [33, 12, 5, 2.4, Math.PI / 2], [-33, 12, 4, 2, Math.PI / 2], [33, -12, 4, 2, Math.PI / 2]].forEach(a => brokenWall(...a));
+  },
+  jungle() {
+    const tiers = [[22, 16], [17, 12.5], [12.5, 9], [8, 6]];
+    tiers.forEach(([w, d], i) => block(0, i * 1.6, 0, w, 1.6, d, 0, MAT.wall));
+    for (const sd of [-1, 1]) for (let s = 0; s < 8; s++) block(sd * (11.6 - s * 0.6 - 0.3), s * .8, 0, .6, .8, 3, 0, MAT.marbleBlock);   // stairs
+    block(0, 6.4, 0, 5, 3, 4, 0, MAT.wall); block(0, 9.4, 0, 6, .6, 5, 0, MAT.marbleBlock);   // little shrine on top
+    for (const [x, z] of [[-11, -8], [11, -8], [-11, 8], [11, 8]]) vine(x, 1.6, z, 1.5);
+    [[-24, -14, 8, 3, 0], [24, 14, 8, 3, 0], [-22, 12, 6, 2.6, Math.PI / 2], [22, -12, 6, 2.6, Math.PI / 2], [-8, -21, 7, 2.4, 0], [8, 21, 7, 2.4, 0], [-30, 0, 6, 2.2, Math.PI / 2], [30, 0, 6, 2.2, Math.PI / 2]].forEach(a => { brokenWall(...a); vine(a[0], a[3], a[1], 1.4); });
+    [[-17, -21], [16, 21], [-27, 21], [27, -21], [-15, 16], [15, -16], [-33, -18], [33, 18], [3, -24], [-3, 24]].forEach(([x, z]) => tree(x, z, rand(.9, 1.25)));
+    for (let k = 0; k < 40; k++) { const a = rand(0, 7), r = rand(45, 90); tree(Math.cos(a) * r * 1.2, Math.sin(a) * r, rand(1.2, 1.8)); }
+    column(-18, 4, 5, true, MAT.wall); column(18, -4, 5, true, MAT.wall); fallenColumn(-12, -14, 5, .6, MAT.wall); fallenColumn(12, 14, 5, .6, MAT.wall);
+    rubble(-6, 14); rubble(6, -14); rubble(-26, -6); rubble(26, 6);
+  },
+  city() {
+    // canal + water
+    const w = mesh(new THREE.PlaneGeometry(6, AZ * 2), MAT.water, 0, -1.3, 0); w.rotation.x = -Math.PI / 2; w.castShadow = false;
+    for (const sd of [-1, 1]) block(sd * 3.2, -2, 0, .5, 2.05, AZ * 2, 0, MAT.wall);
+    mesh(boxGeo(6, .2, AZ * 2), MAT.wall, 0, -2.1, 0).castShadow = false;
+    for (const z of [-16, 0, 16]) {   // arched bridges
+      block(0, -.1, z, 8, .5, 4, 0, MAT.marbleBlock);
+      for (const sd of [-1, 1]) for (let k = -3; k <= 3; k += 2) block(k, .4, z + sd * 1.8, .4, rand(.4, .9), .4, 0, MAT.marbleBlock);
+    }
+    // broken houses: L-shaped walls with doorways
+    const houses = [[-28, -18], [-18, -6], [-28, 8], [-16, 18], [10, -19], [22, -8], [9, 6], [22, 17], [-8, -24], [-9, 22]];
+    houses.forEach(([x, z], i) => {
+      const s = i % 2 ? 1 : -1;
+      brokenWall(x - 1.5, z - 3, 3, rand(3.5, 5.5), 0); brokenWall(x + 3.5, z - 3, 3, rand(2.5, 4.5), 0);   // doorway gap in the middle
+      brokenWall(x - 3, z + s * .2, 6, rand(3, 5), Math.PI / 2);
+      if (rnd() < .6) brokenWall(x + 5, z + .5, 4, rand(1.5, 3), Math.PI / 2);
+      rubble(x + 2, z + 1, 6, 1.4);
+    });
+    column(-5, -8, 5, true); column(5, 8, 5, false); column(-5, 10, 5, true); column(5, -11, 5, false);
+    fallenColumn(-12, 13, 5, .3); fallenColumn(14, 2, 5, 1.2);
+  },
+  desert() {
+    // big central archway
+    for (const sd of [-1, 1]) block(sd * 4.5, 0, 0, 2.4, 8, 2.4, 0, MAT.marbleBlock);
+    const a = mesh(new THREE.TorusGeometry(4.5, 1.1, 4, 16, Math.PI), MAT.marbleBlock, 0, 8, 0); a.scale.z = 2.2;
+    block(0, 12.6, 0, 12, 1.4, 2.4, 0, MAT.marbleBlock);
+    // giant fallen statue
+    const S = new THREE.Group(); S.position.set(-14, 0, 14); S.rotation.y = -.5; world.add(S);
+    const add = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, MAT.statue); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; S.add(m); return m; };
+    add(new THREE.SphereGeometry(2.6, 24, 18), 0, 2.3, 0).scale.set(1, 1.15, 1);
+    add(boxGeo(1, 1.6, 1.4), 0, 2.1, -2.6, .3); add(new THREE.CylinderGeometry(2.1, 2.4, 1.2, 20), 0, 4.1, 0.3, .3);   // nose + headband
+    for (const sd of [-1, 1]) add(new THREE.SphereGeometry(.45, 10, 8), sd * .9, 2.9, -2.25);
+    add(boxGeo(5.5, 3.6, 8), 0, 1.8, 7.5); add(new THREE.CylinderGeometry(1.1, 1, 7, 12), 3.6, 1.1, 8.5, Math.PI / 2); add(new THREE.CylinderGeometry(1.1, 1, 5, 12), -3.5, 1.1, 6.5, Math.PI / 2 - .3);
+    // toppled + standing columns, broken walls
+    [[16, -14, 8, .4], [22, 8, 7, 1.4], [-22, -10, 8, 2.2], [8, 18, 6, .1], [-6, -18, 6, 1]].forEach(([x, z, l, r]) => fallenColumn(x, z, l, r, MAT.marble, .8));
+    [[-9, -12], [-3, -14], [9, 12], [14, 15], [-26, 4], [26, -4], [3, -22]].forEach(([x, z]) => column(x, z, 8, rnd() < .5, MAT.marble, .75));
+    [[-24, -20, 8, 3, 0], [24, 20, 8, 3, 0], [-30, 12, 6, 2.6, Math.PI / 2], [30, -12, 6, 2.6, Math.PI / 2], [16, -2, 5, 2.4, Math.PI / 2]].forEach(a => brokenWall(...a));
+    rubble(12, -12, 10, 2.2); rubble(-14, -3, 8); rubble(5, 8, 6);
+    for (let k = 0; k < 26; k++) { const a = rand(0, 7), r = rand(52, 130), d = mesh(new THREE.SphereGeometry(rand(10, 22), 20, 10), MAT.sand, Math.cos(a) * r * 1.2, -rand(4, 8), Math.sin(a) * r); d.scale.y = .3; }
+    for (let k = 0; k < 7; k++) { const d = mesh(new THREE.SphereGeometry(rand(2, 4), 16, 8), MAT.sand, rand(-30, 30), -.4, rand(-22, 22)); d.scale.y = .18; d.castShadow = false; }
+  },
+};
+function lift(y0, fn) { const m0 = world.children.length; fn(); world.children.slice(m0).forEach(m => m.position.y += y0); }
+function columnOn(x, z, y0, h, broken) { const m0 = world.children.length; column(x, z, h, broken); world.children.slice(m0).forEach(m => { if (m.position.y > -50) m.position.y += y0; }); }
+
+// ---------- build / switch ----------
+let cur = 0;
+function build(i) {
+  cur = i; seed = 1234 + i * 977;
+  scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); world = new THREE.Group(); scene.add(world);
+  const m = MAPS[i], T = THEMES[m.theme];
+  scene.background = new THREE.Color(T.sky); scene.fog = new THREE.Fog(T.fog, 90, 260); sun.color.set(T.sun); hemi.color.set(T.sky);
+  const wt = blockTex('#' + new THREE.Color(T.stone).getHexString(), T.moss), mt = blockTex('#' + new THREE.Color(T.marble).getHexString(), T.moss * .6);
+  MAT = { wall: new THREE.MeshStandardMaterial({ map: wt, roughness: .95 }), marbleBlock: new THREE.MeshStandardMaterial({ map: mt, roughness: .85 }),
+    marble: new THREE.MeshStandardMaterial({ color: T.marble, roughness: .7 }), bark: new THREE.MeshStandardMaterial({ color: 0x5b4029, roughness: 1 }),
+    leafs: [0x3f7a35, 0x2f6a2c, 0x4f8a3a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true })),
+    water: new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: .15, metalness: .2 }), sand: new THREE.MeshStandardMaterial({ color: T.outside, roughness: 1 }) };
+  MAT.leaf = MAT.leafs[0]; MAT.statue = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: .9 });
+  ground(T, m.theme); BUILD[m.theme](); flag(-AX + 4, 0); flag(AX - 4, 1);
+  document.querySelector('#name b').textContent = m.name; document.querySelector('#name span').textContent = m.desc;
+  document.querySelectorAll('#ui button').forEach((b, k) => b.classList.toggle('on', k === i));
+}
+const ui = document.getElementById('ui');
+MAPS.forEach((m, i) => { const b = document.createElement('button'); b.textContent = m.name.split('. ')[1]; b.onclick = () => build(i); ui.appendChild(b); });
+
+// ---------- camera: slowly circles, drag to look, scroll to zoom ----------
+const q = new URLSearchParams(location.search);
+let yaw = q.has('yaw') ? +q.get('yaw') : -2.3, pitch = q.has('pitch') ? +q.get('pitch') : .5, dist = q.has('dist') ? +q.get('dist') : 62, spin = q.has('still') ? 0 : .05, drag = null;
+renderer.domElement.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; spin = 0; });
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => { if (!drag) return; yaw -= (e.clientX - drag[0]) * .006; pitch = Math.min(1.3, Math.max(.12, pitch + (e.clientY - drag[1]) * .004)); drag = [e.clientX, e.clientY]; });
+addEventListener('wheel', e => { dist = Math.min(110, Math.max(18, dist * (1 + e.deltaY * .001))); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+let last = performance.now();
+(function loop(now) {
+  requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; yaw += spin * dt;
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
+  camera.lookAt(0, 1.5, 0); renderer.render(scene, camera);
+})(last);
+build(q.has('map') ? +q.get('map') - 1 : 0);
+if (q.has('clean')) ui.style.display = 'none';
+</script>
+</body>
+</html>
