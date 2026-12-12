@@ -2769,7 +2769,7 @@ function placeAt(p, sp) {
   p.pos.set(sp.x, 0, sp.z); resolveCircle(p.pos, 0.45); p.vy = 0; p.visY = 0;
   p.yaw = p.team === 0 ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
   p.vel.set(0, 0, 0); p.alive = true; p.protect = SPAWN_SHIELD; p.mesh.visible = true;
-  p.move = null; p.moveCd = 0; p.air = false;
+  p.move = null; p.moveCd = 0; p.air = false; p.ladderCd = p.kickT = 0;
   p.bot.path = null; p.bot.target = null; p.bot.mission = null; p.bot.cover = null;
   p.crouch = p.crouchT = 0; p.flinch = 0; p.meshYaw = p.yaw;
   if (p.human) { crouchOn[p.hi] = false; scopeOn[p.hi] = false; p.zoom = 0; } p.burstLeft = 0; // stand up + unscope after respawning
@@ -3743,8 +3743,11 @@ function humanInput(p, dt, frozen) {
   const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
   // Slide (forward) or side roll (left/right)
   if (slideReq[p.hi]) { slideReq[p.hi] = false; startMove(p, f, s); }
-  let jump = false;
-  if (jumpNow && !p.move && !p.air && !p.climbing) {   // E: hurdle over something low right in front of you, otherwise just jump
+  let jump = false, jumpOff = null;
+  const lad = jumpNow && p.climbing && !p.move ? ladderAt(p) : null;
+  if (lad) {   // E on a ladder: kick off backwards (strafe to aim it a bit left or right)
+    let dx = rt.x * s * 0.7, dz = lad.dir + rt.z * s * 0.7; const l = Math.hypot(dx, dz); jumpOff = { dx: dx / l, dz: dz / l };
+  } else if (jumpNow && !p.move && !p.air && !p.climbing) {   // E: hurdle over something low right in front of you, otherwise just jump
     let dx = fw.x * f + rt.x * s, dz = fw.z * f + rt.z * s; const l = Math.hypot(dx, dz);
     if (l < 0.1) { dx = fw.x; dz = fw.z; } else { dx /= l; dz /= l; }
     if (!tryVault(p, dx, dz)) jump = true;
@@ -3763,7 +3766,7 @@ function humanInput(p, dt, frozen) {
   if (l > 1) { mx /= l; mz /= l; }
   let speed = crouch ? CROUCH_SPEED : sprint ? SPRINT_SPEED : PLAYER_SPEED;
   if (p.scoped) speed = Math.min(speed, SCOPE_SPEED); // walk slowly while scoped in
-  return { mx, mz, fire: fireBtn, speed, jump };
+  return { mx, mz, fire: fireBtn, speed, jump, jumpOff };
 }
 
 const heldId = p => p.slots && p.slots[p.slot] ? p.slots[p.slot].id : p.gun.id;
@@ -4074,9 +4077,14 @@ function updatePlayer(p, dt, frozen) {
   p.moveCd -= dt;
   if (p.slowT > 0) { p.slowT -= dt; inp.speed *= 0.45; } // frozen by a Frost Bomb
   if (p.carrying && !inp.snap) inp.speed *= CARRY_BOOST;
+  if (inp.jumpOff) {   // pushed off a ladder: fly backwards, and don't grab it again right away
+    p.vel.set(inp.jumpOff.dx * 5.5, 0, inp.jumpOff.dz * 5.5); p.vy = 4.5; p.air = true; p.climbing = false;
+    p.ladderCd = 0.7; p.kickT = 0.5; sfx.jump();
+  }
+  p.ladderCd = Math.max(0, (p.ladderCd || 0) - dt); p.kickT = Math.max(0, (p.kickT || 0) - dt);
   if (inp.snap) { p.vel.x = inp.mx * inp.speed; p.vel.z = inp.mz * inp.speed; }
   else {
-    const a = Math.min(1, dt * 12);
+    const a = Math.min(1, dt * (p.kickT > 0 ? 1.5 : 12));   // right after a kick-off you can only steer a little
     p.vel.x += (inp.mx * inp.speed - p.vel.x) * a;
     p.vel.z += (inp.mz * inp.speed - p.vel.z) * a;
   }
@@ -4097,7 +4105,7 @@ function updatePlayer(p, dt, frozen) {
   // walk up stairs / stand on the tower, or fall if there's nothing under you
   const fl = floorAt(p.pos.x, p.pos.z, p.pos.y);
   if (inp.jump) { p.air = true; p.vy = JUMP_SPEED; sfx.jump(); }
-  const lad = ladderAt(p);
+  const lad = p.ladderCd > 0 ? null : ladderAt(p);
   let toward = lad ? -(inp.mz * lad.dir) : 0; // moving toward the tree = climb up
   if (lad && !p.human) toward = p.bot.mission && p.bot.mission.phase === 'climb' ? 1 : -1; // bots only go up when they mean to
   p.climbing = !vm && !!lad && (p.pos.y > fl + 0.01 || toward > 0.3);
