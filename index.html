@@ -403,6 +403,8 @@ const MAX_PITCH = 1.48;       // how far you can look up/down (1.57 = straight u
 const SLIDE_SPEED = 15, SLIDE_TIME = 0.65;   // C while running forward
 const ROLL_SPEED = 12, ROLL_TIME = 0.5;      // C while moving left/right
 const MOVE_COOLDOWN = 0.5;                   // wait time before you can slide/roll again
+const JUMP_SPEED = 5.6, FALL_G = 20;         // E: jump about 0.8 m high
+const VAULT_MAX = 1.5;                        // E next to something this tall (or lower): hurdle right over it
 const AX = 40, AZ = 28;       // arena half-size (80 x 56)
 
 // =====================================================================
@@ -491,6 +493,8 @@ const sfx = {
   out: () => { tone('square', 420, 80, 0.55, 0.12); noise(0.35, 0.55, 'lowpass', 2500, 150); },
   slide: () => { noise(0.55, 0.4, 'bandpass', 1400, 250, 0.7); },
   roll: () => { noise(0.35, 0.35, 'lowpass', 900, 150); tone('sine', 130, 55, 0.2, 0.3, 0.25); },
+  jump: () => { noise(0.12, 0.25, 'bandpass', 900, 1800, 0.8); tone('sine', 180, 320, 0.12, 0.18); },
+  land: () => { noise(0.14, 0.3, 'lowpass', 700, 120); },
   beep: hi => tone('square', hi ? 1040 : 660, hi ? 1040 : 660, hi ? 0.4 : 0.15, 0.12),
   flagTake: v => { tone('triangle', 520, 520, 0.12, 0.3 * v); tone('triangle', 780, 780, 0.18, 0.3 * v, 0.1); },
   flagReturn: v => { tone('triangle', 780, 780, 0.12, 0.28 * v); tone('triangle', 520, 520, 0.2, 0.28 * v, 0.1); },
@@ -2763,7 +2767,7 @@ function placeAt(p, sp) {
   p.pos.set(sp.x, 0, sp.z); resolveCircle(p.pos, 0.45); p.vy = 0; p.visY = 0;
   p.yaw = p.team === 0 ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
   p.vel.set(0, 0, 0); p.alive = true; p.protect = SPAWN_SHIELD; p.mesh.visible = true;
-  p.move = null; p.moveCd = 0;
+  p.move = null; p.moveCd = 0; p.air = false;
   p.bot.path = null; p.bot.target = null; p.bot.mission = null; p.bot.cover = null;
   p.crouch = p.crouchT = 0; p.flinch = 0; p.meshYaw = p.yaw;
   if (p.human) { crouchOn[p.hi] = false; scopeOn[p.hi] = false; p.zoom = 0; } p.burstLeft = 0; // stand up + unscope after respawning
@@ -3732,10 +3736,18 @@ function humanInput(p, dt, frozen) {
   p.scoped = scopeOn[p.hi] && !p.move && p.alive && !p.heldNade;           // right-click scope
   p.zoom = (p.zoom || 0) + ((p.scoped ? 1 : 0) - (p.zoom || 0)) * Math.min(1, dt * 12);
   p.crouchT = crouch && !p.move ? 1 : 0; // tap to crouch, tap again to stand: smaller target, lower view, slower walk
+  const jumpNow = jumpReq[p.hi]; jumpReq[p.hi] = false;
   if (frozen) { slideReq[p.hi] = false; return { mx: 0, mz: 0, fire: false, speed: 0 }; }
   const fw = fwdOf(p.yaw), rt = rightOf(p.yaw);
   // Slide (forward) or side roll (left/right)
   if (slideReq[p.hi]) { slideReq[p.hi] = false; startMove(p, f, s); }
+  let jump = false;
+  if (jumpNow && !p.move && !p.air && !p.climbing) {   // E: hurdle over something low right in front of you, otherwise just jump
+    let dx = fw.x * f + rt.x * s, dz = fw.z * f + rt.z * s; const l = Math.hypot(dx, dz);
+    if (l < 0.1) { dx = fw.x; dz = fw.z; } else { dx /= l; dz /= l; }
+    if (!tryVault(p, dx, dz)) jump = true;
+  }
+  if (p.move && p.move.type === 'vault') { p.move.t += dt; return { mx: 0, mz: 0, fire: fireBtn, speed: 0, snap: true }; }
   if (p.move) {
     const m = p.move; m.t += dt;
     const k = m.t / m.dur;
@@ -3749,7 +3761,7 @@ function humanInput(p, dt, frozen) {
   if (l > 1) { mx /= l; mz /= l; }
   let speed = crouch ? CROUCH_SPEED : sprint ? SPRINT_SPEED : PLAYER_SPEED;
   if (p.scoped) speed = Math.min(speed, SCOPE_SPEED); // walk slowly while scoped in
-  return { mx, mz, fire: fireBtn, speed };
+  return { mx, mz, fire: fireBtn, speed, jump };
 }
 
 const heldId = p => p.slots && p.slots[p.slot] ? p.slots[p.slot].id : p.gun.id;
@@ -3766,19 +3778,53 @@ function cycleSlot(p, dir) {
   if (!p || !p.slots) return; const n = p.slots.length;
   for (let s = 1; s < n; s++) { const k = ((p.slot + dir * s) % n + n) % n; if (p.slots[k]) { selectSlot(p, k); return; } }
 }
-const slideReq = [false, false];
+const slideReq = [false, false], jumpReq = [false, false];
 const crouchOn = [false, false]; // crouch switched on for P1 / P2
 // How much a player is leaning/spinning/dropping right now (used by the body, camera and hitbox)
 function moveAmount(p) {
   const m = p.move;
   if (!m) return { lean: 0, spin: 0, drop: 0, eye: EYE - 0.62 * (p.crouch || 0), tilt: 0, hitH: 2.25 };
   const k = Math.min(1, m.t / m.dur);
+  if (m.type === 'vault') { const a = Math.sin(k * Math.PI); return { lean: 0.35 * a, spin: 0, drop: 0.3 * a, eye: EYE - 0.35 * a, tilt: 0, hitH: 1.8 }; }
   if (m.type === 'slide') {
     const e = Math.min(1, k * 6, (1 - k) * 5); // drop fast, hold, pop back up
     return { lean: 1.0 * e, spin: 0, drop: 0.45 * e, eye: EYE - 0.8 * e, tilt: 0.06 * e, hitH: 1.15 };
   }
   const arc = Math.sin(k * Math.PI);
   return { lean: 0, spin: -m.side * k * Math.PI * 2, drop: 0.35 * arc, eye: EYE - 0.95 * arc, tilt: -m.side * 0.55 * arc, hitH: 1.15 };
+}
+// The top of whatever is in the way at this spot (null = nothing, Infinity = something overhead)
+function blockTop(x, z, y, r) {
+  let top = null;
+  for (const o of obstacles) {
+    if (y >= o.h - STEP_H || y + 1.7 <= (o.y0 || 0)) continue;
+    const near = o.kind === 'box' ? (clamp(x, o.minX, o.maxX) - x) ** 2 + (clamp(z, o.minZ, o.maxZ) - z) ** 2 < r * r : (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r) ** 2;
+    if (!near) continue;
+    top = Math.max(top || 0, (o.y0 || 0) > y + 0.3 ? Infinity : o.h);
+  }
+  return top;
+}
+// Hurdle: if something low is right in front of you, hop over it and land on the other side
+function tryVault(p, dx, dz) {
+  const y = p.pos.y, R = 0.34; let start = -1, top = 0;
+  for (let d = 0.12; d <= 3.4; d += 0.08) {
+    const x = p.pos.x + dx * d, z = p.pos.z + dz * d;
+    if (Math.abs(x) > AX - R || Math.abs(z) > AZ - R) return false;
+    const t = blockTop(x, z, y, R);
+    if (t !== null) {
+      if (start < 0) { if (d > 1.6) return false; start = d; }   // too far away to hurdle
+      top = Math.max(top, t);
+      if (top - y > VAULT_MAX || d - start > 2.0) return false;    // too tall or too thick
+    } else if (start >= 0) {
+      const e = d + 0.1, lx = p.pos.x + dx * e, lz = p.pos.z + dz * e;
+      if (blockTop(lx, lz, y, R) !== null) continue;
+      const y1 = floorAt(lx, lz, Math.max(y, top));
+      p.move = { type: 'vault', t: 0, dur: 0.32 + e * 0.07, x0: p.pos.x, z0: p.pos.z, y0: y, x1: lx, z1: lz, y1, peak: top + 0.2 };
+      p.vy = 0; p.air = false; sfx.jump();
+      return true;
+    }
+  }
+  return false;
 }
 function startMove(p, f, s) {
   if (p.move || p.moveCd > 0 || (f <= 0 && s === 0)) return; // need to be moving forward or sideways
@@ -4026,24 +4072,38 @@ function updatePlayer(p, dt, frozen) {
     p.vel.x += (inp.mx * inp.speed - p.vel.x) * a;
     p.vel.z += (inp.mz * inp.speed - p.vel.z) * a;
   }
+  const vm = p.move && p.move.type === 'vault' ? p.move : null;
+  if (vm) {   // hurdling: fly along a smooth arc over the obstacle
+    const k = Math.min(1, vm.t / vm.dur), base = vm.y0 + (vm.y1 - vm.y0) * k, lift = Math.max(0, vm.peak - Math.min(vm.y0, vm.y1));
+    p.pos.x = vm.x0 + (vm.x1 - vm.x0) * k; p.pos.z = vm.z0 + (vm.z1 - vm.z0) * k;
+    p.pos.y = Math.max(base, Math.min(vm.y0, vm.y1) + lift * (1 - (2 * k - 1) ** 4));
+    p.vel.set((vm.x1 - vm.x0) / vm.dur, 0, (vm.z1 - vm.z0) / vm.dur);
+    if (k >= 1) { p.move = null; p.moveCd = 0.25; p.pos.y = vm.y1; p.vel.multiplyScalar(0.5); resolveCircle(p.pos, p.human ? 0.34 : 0.45); sfx.land(); }
+  } else {
   p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
   resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
+  }
   // walk up stairs / stand on the tower, or fall if there's nothing under you
   const fl = floorAt(p.pos.x, p.pos.z, p.pos.y);
+  if (inp.jump) { p.air = true; p.vy = JUMP_SPEED; sfx.jump(); }
   const lad = ladderAt(p);
   let toward = lad ? -(inp.mz * lad.dir) : 0; // moving toward the tree = climb up
   if (lad && !p.human) toward = p.bot.mission && p.bot.mission.phase === 'climb' ? 1 : -1; // bots only go up when they mean to
-  p.climbing = !!lad && (p.pos.y > fl + 0.01 || toward > 0.3);
-  if (p.climbing) {
-    p.vy = 0;
+  p.climbing = !vm && !!lad && (p.pos.y > fl + 0.01 || toward > 0.3);
+  if (vm) { /* position set above */ }
+  else if (p.climbing) {
+    p.vy = 0; p.air = false;
     if (toward > 0.3) p.pos.y = Math.min(lad.top, p.pos.y + CLIMB_SPEED * dt);
     else if (toward < -0.3) p.pos.y = Math.max(fl, p.pos.y - CLIMB_SPEED * dt);
     // hang on: stay on the ladder until you reach the bottom (or step onto the deck at the top)
     p.pos.x = clamp(p.pos.x, lad.x - 0.25, lad.x + 0.25);
     p.pos.z = lad.dir > 0 ? Math.min(p.pos.z, lad.z1) : Math.max(p.pos.z, lad.z1);
     p.vel.x *= 0.5; p.walk += CLIMB_SPEED * dt * 2.2 * Math.abs(toward);
+  } else if (p.air) {   // jumping: up, then back down onto whatever is below
+    p.vy -= FALL_G * dt; p.pos.y += p.vy * dt;
+    if (p.vy <= 0 && p.pos.y <= fl) { p.pos.y = fl; p.vy = 0; p.air = false; sfx.land(); }
   } else if (fl >= p.pos.y - STEP_H) { p.pos.y = fl; p.vy = 0; }
-  else { p.vy = (p.vy || 0) - 20 * dt; p.pos.y = Math.max(fl, p.pos.y + p.vy * dt); }
+  else { p.vy = (p.vy || 0) - FALL_G * dt; p.pos.y = Math.max(fl, p.pos.y + p.vy * dt); }
   p.visY = (p.visY || 0) + (p.pos.y - (p.visY || 0)) * Math.min(1, dt * 14); // smooth for the eyes
   if (p.heldNade) { if (inp.fire && !p.carrying) throwNade(p); }   // holding a grenade: click throws it
   else if (inp.fire && p.fireCd <= 0 && !p.carrying) {
@@ -4176,6 +4236,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (!e.repeat && state === 'playing') {
     if (e.code === 'KeyC') slideReq[0] = true;
+    if (e.code === 'KeyE') jumpReq[0] = true;
+    if (e.code === 'KeyY' && settings.mode !== 'solo') jumpReq[1] = true;
     if (e.code === 'KeyQ') crouchOn[0] = !crouchOn[0];
     if (e.code === 'KeyU' && settings.mode !== 'solo') crouchOn[1] = !crouchOn[1];
     if (e.code === 'KeyO') slideReq[1] = true;
@@ -4252,9 +4314,9 @@ function renderControls() {
     : `<b>🎯 Manhunt:</b> splat as many players on the other team as you can. Most splats when time runs out wins!`;
   $('controls').innerHTML = settings.mode === 'solo'
     ? `<div><span class="who">Move</span> ${k('W A S D')} (diagonals too!) &nbsp; <span class="who">Look</span> Mouse / trackpad &nbsp; <span class="who">Shoot</span> Click</div>
-       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (tap on/off) &nbsp; <span class="who">Scope</span> Right-click &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
-    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · Right-click scope · ${k('Q')} crouch · ${k('C')} slide/roll</div>
-       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('U')} crouch · ${k('O')} slide/roll</div>
+       <div><span class="who">Sprint</span> ${k('Shift')} &nbsp; <span class="who">Crouch</span> ${k('Q')} (tap on/off) &nbsp; <span class="who">Scope</span> Right-click &nbsp; <span class="who">Slide / roll</span> ${k('C')} &nbsp; <span class="who">Jump / hurdle</span> ${k('E')} &nbsp; <span class="who">Pause</span> ${k('Esc')} &nbsp; <span style="opacity:.7">(no mouse? ${k('Z X')} turn, ${k('Space')} shoot)</span></div>`
+    : `<div><span class="who" style="color:${TEAMS[0].css}">P1 BLUE (left):</span> ${k('W A S D')} move · Mouse look (or ${k('Z X')}) · Click or ${k('F')} shoot · Right-click scope · ${k('Q')} crouch · ${k('C')} slide/roll · ${k('E')} jump/hurdle</div>
+       <div><span class="who" style="color:${TEAMS[1].css}">P2 RED (right):</span> ${k('I J K L')} move · ${k('← →')} turn · ${k('↑ ↓')} look up/down · ${k('Enter')} shoot · ${k('U')} crouch · ${k('O')} slide/roll · ${k('Y')} jump/hurdle</div>
        <div style="opacity:.7">${k('P')} pauses</div>`;
 }
 // Outfit picker screen
