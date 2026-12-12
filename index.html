@@ -34,6 +34,25 @@
   .ofBtn .nm { flex: 1; min-width: 0; }
   .ofBtn .ch { opacity: .7; font-size: 14px; white-space: nowrap; }
   #outfits { overflow-y: auto; }
+  #menu { overflow-y: auto; justify-content: safe center; }   /* scrolls if the window is short */
+  /* admin code */
+  .adminBtn { display: block; margin: 10px auto 0; padding: 7px 16px; font-size: 14px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
+  .adminBtn:hover { background: rgba(255,255,255,.2); color: #fff; }
+  #adminBox { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5,8,16,.7); backdrop-filter: blur(4px); }
+  #adminBox.hidden { display: none; }
+  .adminCard { width: min(340px, 90vw); padding: 22px; border-radius: 20px; background: #1b2232; border: 2px solid rgba(255,255,255,.16); text-align: center; color: #fff; }
+  .adminCard h2 { font-family: 'Arial Black', Impact; font-size: 24px; margin-bottom: 14px; }
+  #adminInput { width: 100%; padding: 12px; font-size: 30px; letter-spacing: 10px; text-align: center; border-radius: 12px; border: 2px solid rgba(255,255,255,.25);
+    background: rgba(0,0,0,.35); color: #fff; outline: none; font-family: inherit; }
+  #adminInput:focus { border-color: #2f7bff; }
+  .adminMsg { margin: 10px 0 14px; font-size: 14px; font-weight: bold; opacity: .8; min-height: 18px; }
+  .adminMsg.bad { color: #ff6b6b; opacity: 1; }
+  .adminMsg.good { color: #4dff88; opacity: 1; }
+  .adminRow { display: flex; gap: 10px; }
+  .adminRow button { flex: 1; padding: 11px; font-weight: 800; }
+  .adminRow .ok { background: linear-gradient(135deg, #2f7bff, #9b4dff); }
+  .adminCard.shake { animation: shake .4s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
   /* gun shop */
   #shop { overflow-y: auto; justify-content: flex-start; padding: 24px 0; }
   #shop .panel { width: min(1080px, 96vw); }
@@ -229,6 +248,7 @@
       <div class="seg" data-key="look"><button data-v="1">Slow</button><button data-v="2" class="on">Normal</button><button data-v="3">Fast</button></div></div>
     <div class="controls" id="controls"></div>
     <button class="big" id="startBtn">START!</button>
+    <button class="adminBtn" id="adminBtn">🔑 Admin Code</button>
   </div>
 </div>
 
@@ -248,6 +268,15 @@
       <div class="ptsBadge" id="shopPts"></div></div>
     <div class="shopGrid" id="shopGrid"></div>
     <button class="big" id="shopDone">DONE</button>
+  </div>
+</div>
+
+<div id="adminBox" class="hidden">
+  <div class="adminCard">
+    <h2>🔑 Admin Code</h2>
+    <input id="adminInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">
+    <div class="adminMsg" id="adminMsg">Enter the 6-digit code</div>
+    <div class="adminRow"><button id="adminCancel">Cancel</button><button id="adminOk" class="ok">Enter</button></div>
   </div>
 </div>
 
@@ -3046,6 +3075,29 @@ $('shopGrid').addEventListener('click', e => {
   } else sfx.beep(false);
   a.equipped = g.id; saveArmory(i, a); renderShop();
 });
+// Admin code: unlocks every gun for free (for both players)
+const ADMIN_CODE = '485214';
+function openAdmin() { initAudio(); sfx.beep(false); $('adminInput').value = ''; $('adminMsg').className = 'adminMsg'; $('adminMsg').textContent = 'Enter the 6-digit code';
+  $('adminBox').classList.remove('hidden'); setTimeout(() => $('adminInput').focus(), 30); }
+function closeAdmin() { $('adminBox').classList.add('hidden'); }
+function tryAdmin() {
+  const msg = $('adminMsg'), card = $('adminBox').querySelector('.adminCard');
+  if ($('adminInput').value.trim() === ADMIN_CODE) {
+    [0, 1].forEach(i => { const a = armory(i); a.owned = GUNS.map(g => g.id); saveArmory(i, a); });
+    msg.className = 'adminMsg good'; msg.textContent = '✔ Code accepted! All 20 guns unlocked!'; sfx.ding(); setTimeout(() => sfx.ding(), 180);
+    setTimeout(() => { closeAdmin(); refreshGunButtons(); }, 1300);
+  } else {
+    msg.className = 'adminMsg bad'; msg.textContent = '✖ Wrong code'; sfx.beep(false);
+    card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    $('adminInput').value = ''; $('adminInput').focus();
+  }
+}
+$('adminBtn').onclick = openAdmin;
+$('adminCancel').onclick = closeAdmin;
+$('adminOk').onclick = tryAdmin;
+$('adminInput').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') tryAdmin(); if (e.key === 'Escape') closeAdmin(); });
+$('adminInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('adminBox').addEventListener('click', e => { if (e.target.id === 'adminBox') closeAdmin(); });
 renderControls();
 $('startBtn').onclick = startMatch;
 $('againBtn').onclick = startMatch;
