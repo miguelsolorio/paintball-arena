@@ -1618,7 +1618,7 @@ const GUNS = [
     look: { body: 'white', glow: 0x00e5ff, barrel: 1.5, feed: 'mag', scope: 'long' } },
   { id: 'minigun', name: 'Inferno Minigun', price: 27900, desc: 'Six spinning barrels. The fastest gun in the shop.', rate: .055, speed: 46, spread: .035, zoom: 30,
     look: { body: 'black', accent: 0xff5a1f, barrels: 6, barrel: 1.15, feed: 'drum' } },
-  { id: 'heat', name: 'Heat Seeker X', price: 30000, desc: 'Thermal scope makes every player glow hot. Fast, glowing balls fly dead straight.', rate: .2, speed: 70, drop: 0, spread: .006, zoom: 14, heat: true, glow: true,
+  { id: 'heat', name: 'Heat Seeker X', price: 30000, desc: 'Locks onto any enemy you can see when you fire. If they dodge more than 1 meter, the lock breaks. Thermal scope included.', rate: .2, speed: 70, drop: 0, spread: .006, zoom: 14, heat: true, glow: true, lock: true,
     look: { body: 'black', glow: 0xff5a1f, barrel: 1.3, feed: 'mag', scope: 'thermal' } },
 ];
 const GUN = Object.fromEntries(GUNS.map(g => [g.id, g]));
@@ -2362,13 +2362,36 @@ function shootGun(p) {
   }
 }
 function pullTrigger(p) { shootGun(p); if (p.gun.burst) { p.burstLeft = p.gun.burst - 1; p.burstT = p.gun.gap; } }
+// Heat Seeker X lock-on: pick the enemy on your screen closest to your crosshair (walls block it)
+const _frus = new THREE.Frustum(), _fm = new THREE.Matrix4(), _lockS = new THREE.Sphere(new THREE.Vector3(), 0.3);
+function findLock(p, ox, oy, oz, dx, dy, dz) {
+  const c = cams[p.hi]; if (!c) return null;
+  c.updateMatrixWorld(); _frus.setFromProjectionMatrix(_fm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+  let best = null, bestCos = -2;
+  for (const pl of players) {
+    if (!pl.alive || pl.team === p.team || pl.protect > 0) continue;
+    const ty = pl.pos.y + 1.15 - 0.5 * (pl.crouch || 0);
+    _lockS.center.set(pl.pos.x, ty, pl.pos.z);
+    if (!_frus.intersectsSphere(_lockS)) continue;                     // not on your screen
+    const vx = pl.pos.x - ox, vy = ty - oy, vz = pl.pos.z - oz, d = Math.hypot(vx, vy, vz);
+    if (d > 90 || !losClear(ox, oy, oz, pl.pos.x, ty, pl.pos.z)) continue; // too far or behind a wall
+    const cs = (vx * dx + vy * dy + vz * dz) / d;
+    if (cs > bestCos) { bestCos = cs; best = pl; }
+  }
+  return best;
+}
 function fire(p, dx, dy, dz, extra = false) {
   const g = p.gun || GUNS[0], speed = g.speed;
-  const len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
+  let len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
   const oy = p.pos.y + (p.human ? moveAmount(p).eye - 0.12 * (1 - (p.zoom || 0)) : 1.35); // scoped: shoots exactly at the dot
+  const lock = g.lock && p.human ? findLock(p, p.pos.x, oy, p.pos.z, dx, dy, dz) : null;
+  if (lock) { // fire straight at them
+    dx = lock.pos.x - p.pos.x; dy = lock.pos.y + 1.15 - 0.5 * (lock.crouch || 0) - oy; dz = lock.pos.z - p.pos.z;
+    len = Math.hypot(dx, dy, dz); dx /= len; dy /= len; dz /= len;
+  }
   const m = ballPool.pop() || (() => { const mm = new THREE.Mesh(ballGeo); scene.add(mm); return mm; })();
   m.material = (g.glow ? glowBallMats : ballMats)[p.team]; m.visible = true; m.scale.setScalar(1 + (g.big || 0) * 4);
-  const b = { mesh: m, owner: p, team: p.team, life: g.life || 2.5, speed, drop: g.drop ?? 1, big: g.big || 0, seek: g.seek || 0, target: null,
+  const b = { mesh: m, owner: p, team: p.team, life: g.life || 2.5, speed, drop: g.drop ?? 1, big: g.big || 0, seek: g.seek || 0, target: lock, lockX: lock ? lock.pos.x : 0, lockZ: lock ? lock.pos.z : 0,
     pos: new THREE.Vector3(p.pos.x + dx * 0.6, oy + dy * 0.6, p.pos.z + dz * 0.6),
     vel: new THREE.Vector3(dx * speed, dy * speed, dz * speed), prev: new THREE.Vector3() };
   m.position.copy(b.pos);
@@ -2430,6 +2453,15 @@ function steerBall(b, dt) {
   _sdir.copy(b.vel).normalize().lerp(_seek, Math.min(1, b.seek * dt)).normalize();
   b.vel.copy(_sdir).multiplyScalar(b.speed);
 }
+// Lock-on balls follow their target, but only while the target stays within 1 meter of where it was when you fired
+const LOCK_RANGE = 1;
+function followLock(b) {
+  const t = b.target;
+  if (!t.alive || Math.hypot(t.pos.x - b.lockX, t.pos.z - b.lockZ) > LOCK_RANGE) { b.target = null; return; } // dodged it: lock broken
+  _seek.set(t.pos.x - b.pos.x, t.pos.y + 1.15 - 0.5 * (t.crouch || 0) - b.pos.y, t.pos.z - b.pos.z);
+  if (_seek.dot(b.vel) <= 0) { b.target = null; return; }   // already flew past them
+  b.vel.copy(_seek.normalize()).multiplyScalar(b.speed);
+}
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
     const b = balls[i]; b.life -= dt;
@@ -2437,7 +2469,7 @@ function updateBalls(dt) {
     const steps = Math.max(1, Math.ceil(b.speed * dt / 0.25)), sdt = dt / steps;
     for (let s = 0; s < steps && !dead; s++) {
       b.prev.copy(b.pos);
-      if (b.seek) steerBall(b, sdt);
+      if (b.seek) steerBall(b, sdt); else if (b.target) followLock(b);
       b.vel.y -= GRAVITY * b.drop * sdt;
       b.pos.addScaledVector(b.vel, sdt);
       const p = b.pos;
@@ -3029,7 +3061,7 @@ $('ofGrid').addEventListener('click', e => { const c = e.target.closest('.ofCard
 let shopPlayer = 0;
 const statBar = (label, v) => `<div class="bar"><span>${label}</span><i><b style="width:${Math.round(Math.max(0.06, Math.min(1, v)) * 100)}%"></b></i></div>`;
 function gunSpecial(g) {
-  if (g.heat) return '🔥 Thermal heat-signature scope';
+  if (g.heat) return '🎯 Lock-on balls + 🔥 thermal scope';
   if (g.burst) return `💥 ${g.burst}-shot burst`;
   if (g.pellets) return g.scatter ? `💥 ${g.pellets} balls per shot (spray)` : `💥 ${g.pellets} balls per shot`;
   if (g.big) return '🎈 Giant paintballs';
