@@ -93,6 +93,8 @@
   .netTeams button.on { background: linear-gradient(135deg, #2f7bff, #ff3b3b); }
   #netInput { width: 100%; padding: 12px; font-size: 34px; letter-spacing: 10px; text-align: center; text-transform: uppercase; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; outline: none; font-family: inherit; }
   #netInput:focus { border-color: #2f7bff; }
+  #netNick { width: 100%; padding: 9px 12px; font-size: 20px; font-weight: 800; text-align: center; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #ffd84a; outline: none; font-family: inherit; margin-bottom: 8px; }
+  #netNick:focus { border-color: #ffd84a; }
   /* admin code */
   .adminBtn { display: block; margin: 10px auto 0; padding: 7px 16px; font-size: 14px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
   .adminBtn:hover { background: rgba(255,255,255,.2); color: #fff; }
@@ -377,6 +379,8 @@
 <div id="netBox" class="hidden">
   <div class="adminCard netCard">
     <h2 id="netTitle">🌐 Host a game</h2>
+    <div class="netLabel">Your nickname (make one up, not your real name!):</div>
+    <input id="netNick" maxlength="14" placeholder="Nickname" autocomplete="off" spellcheck="false">
     <div id="netHost">
       <div class="netLabel">Your code (tell it to your friend):</div>
       <div class="netCode" id="netCode">·····</div>
@@ -2965,7 +2969,7 @@ function setupMatch(cfg) {
       if (game === 'boss' && team === 1) continue;   // no red team: just MEGA BOT
       let remote = false;
       if ((cfg.mode === 'solo' || cfg.mode === 'online') && team === 0 && i === 0) { hi = 0; name = 'You'; }
-      else if (cfg.mode === 'online' && team === gTeam && i === (gTeam === 0 ? 1 : 0)) { remote = true; name = 'P2'; }   // your friend on the other PC
+      else if (cfg.mode === 'online' && team === gTeam && i === (gTeam === 0 ? 1 : 0)) { remote = true; name = (cfg.friend && cfg.friend.name) || 'P2'; }   // your friend on the other PC
       else if (cfg.mode === 'duo' && i === 0) { hi = team; name = 'P' + (team + 1); }
       else { name = nextBotName(usedNames); botIdx++; }
       const outfit = hi === 0 ? settings.outfit : hi === 1 ? settings.outfit2 : remote ? cfg.friend.outfit : looks[lookIdx++ % looks.length];
@@ -3067,12 +3071,14 @@ function updateCTF(dt) {
         if (!p.alive || Math.hypot(p.pos.x - f.pos.x, p.pos.z - f.pos.z) > 1.3 || Math.abs(p.pos.y - f.pos.y) > 1.5) continue;
         if (p.team !== f.team && !p.carrying) { // grab it!
           f.state = 'carried'; f.carrier = p; p.carrying = f; p.protect = 0; p.mesh.visible = true;
+          if (netLive()) netSend({ t: 'fl', k: 'take', p: players.indexOf(p), f: f.team });
           announce(`${nameTxt(p)} took the ${teamTxt(f.team)} flag!`);
           sfx.flagTake(humans.some(h => h.team === p.team) ? 1 : 0.7);
           break;
         }
         if (p.team === f.team && f.state === 'dropped') { // your own flag on the ground: send it home
           f.state = 'home'; f.pos.set(f.home.x, 0, f.home.z);
+          if (netLive()) netSend({ t: 'fl', k: 'ret', p: players.indexOf(p), f: f.team });
           announce(`${nameTxt(p)} returned the ${teamTxt(f.team)} flag`);
           sfx.flagReturn(1);
           break;
@@ -3087,6 +3093,7 @@ function updateCTF(dt) {
     if (mine.state === 'home' && Math.hypot(p.pos.x - mine.home.x, p.pos.z - mine.home.z) < 2.3) {
       p.carrying = null; f.carrier = null; f.state = 'home'; f.pos.set(f.home.x, 0, f.home.z);
       score[p.team]++; p.caps++;
+      if (netLive()) netSend({ t: 'fl', k: 'cap', p: players.indexOf(p), f: f.team, sc: score });
       updateScoreHUD(); sfx.capture();
       announce(`${nameTxt(p)} CAPTURED the ${teamTxt(f.team)} flag!`);
       showBanner(`${TEAMS[p.team].name} SCORES!`, TEAMS[p.team].css);
@@ -4471,7 +4478,7 @@ function countUp(el, from, to, ms = 1400) {   // makes the total tick up like a 
   requestAnimationFrame(step);
 }
 function endMatch() {
-  if (net.role === 'host' && netLive()) netSend({ t: 'end', sc: score, k: players.map(p => p.kills) });
+  if (net.role === 'host' && netLive()) netSend({ t: 'end', sc: score, k: players.map(p => p.kills), c: players.map(p => p.caps) });
   state = 'over'; sfx.whistle(); $('againBtn').classList.remove('hidden');
   if (net.role === 'guest' && net.inMatch) $('againBtn').classList.add('hidden');   // the host picks "play again"
   net.paused = false;
@@ -4815,6 +4822,18 @@ function netErr(err) {
   if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return "Can't reach the online helper. Check your internet and try again.";
   return 'Something went wrong (' + (t || 'unknown') + '). Try again.';
 }
+// nicknames: short, no weird symbols, no bad words
+const BAD_BITS = ['fuck', 'shit', 'bitch', 'cunt', 'dick', 'pussy', 'nigg', 'fag', 'slut', 'whore', 'rape', 'nazi', 'cock', 'penis', 'vagina', 'porn', 'sex', 'kys'];
+function safeTxt(t, max) { return String(t == null ? '' : t).replace(/[<>&"'`\\\u0000-\u001f]/g, '').trim().slice(0, max); }
+function cleanNick(t) {
+  let n = safeTxt(t, 14);
+  const flat = n.toLowerCase().replace(/[^a-z]/g, '').replace(/0/g, 'o');
+  if (BAD_BITS.some(w => flat.includes(w))) return '';
+  return n;
+}
+let myNick = '';
+try { myNick = cleanNick(localStorage.getItem('paintballNick') || ''); } catch (e) {}
+const nickOr = fb => cleanNick(myNick) || fb;
 function netMsg(text, cls = '') { $('netMsg').textContent = text; $('netMsg').className = 'adminMsg ' + cls; }
 function netReset() {
   clearTimeout(net.joinTimer);
@@ -4881,7 +4900,7 @@ function wireConn(c) {
 }
 function sendHello() {   // the friend tells the host what they look like
   if (net.role !== 'guest' || !net.conn || !net.conn.open) return;
-  net.conn.send({ t: 'hello', outfit: settings.outfit, gun: equippedGun(0).id });
+  net.conn.send({ t: 'hello', outfit: settings.outfit, gun: equippedGun(0).id, name: nickOr('P2') });
 }
 function netLost() {
   const wasGuest = net.role === 'guest', inMatch = net.inMatch;
@@ -4891,10 +4910,11 @@ function netLost() {
     openNetBox('join'); netMsg('❌ Lost the connection to the host.', 'bad');
   } else {
     net.conn = null; net.friend = null; net.q = [];
+    const who = net.remote ? net.remote.name : 'Your friend';
     if (inMatch) netDropRemote();
     net.inMatch = false;
     netMsg('Your friend left. Waiting for someone to join…'); renderControls(); updateNetBox();
-    if (inMatch) announce('🔌 P2 left the match');
+    if (inMatch) announce('🔌 ' + who + ' left the match');
   }
 }
 function netDropRemote() {   // the friend left the match: their player disappears
@@ -4905,7 +4925,8 @@ function onNet(m) {
   if (!m || !m.t) return;
   net.seq++;
   if (m.t === 'hello') {   // host: remember the friend's outfit + gun
-    net.friend = { outfit: OUTFIT_NAMES[m.outfit] ? m.outfit : 'runner', gun: GUN[m.gun] ? m.gun : GUNS[0].id };
+    net.friend = { outfit: OUTFIT_NAMES[m.outfit] ? m.outfit : 'runner', gun: GUN[m.gun] ? m.gun : GUNS[0].id, name: cleanNick(m.name) || 'P2' };
+    renderControls();
   } else if (m.t === 'full') { netMsg('❌ That game already has 2 players.', 'bad'); netReset(); updateNetBox(); }
   else if (m.t === 'start') startOnline(m);
   else if (m.t === 's') netSnap(m);
@@ -4937,21 +4958,40 @@ function netEvent(e) {
     const v = views[0]; if (v && v.toast) { v.toast.textContent = '🍎 Lucky Apple saved you!'; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show'); }
   } else if (e.t === 'end') {
     if (net.role !== 'guest' || !net.inMatch) return;
-    score = e.sc; e.k.forEach((k, i) => { if (players[i]) players[i].kills = k; }); updateScoreHUD(); endMatch();
+    score = e.sc; e.k.forEach((k, i) => { if (players[i]) players[i].kills = k; });
+    if (e.c) e.c.forEach((c, i) => { if (players[i]) players[i].caps = c; });
+    updateScoreHUD(); endMatch();
   } else if (e.t === 'menu') {
     if (net.role === 'guest' && net.inMatch) { net.inMatch = false; goMenu(); }
   } else if (e.t === 'quit') {
-    if (net.role === 'host' && net.inMatch) { netDropRemote(); announce('🚪 P2 went back to the menu'); }
+    if (net.role === 'host' && net.inMatch) { const who = net.remote ? net.remote.name : 'Your friend'; netDropRemote(); announce('🚪 ' + who + ' went back to the menu'); }
+  } else if (e.t === 'fl') {   // host says: something happened with a flag
+    const p = P(e.p), f = ctf[e.f]; if (!p || !f || !net.inMatch || game !== 'ctf') return;
+    if (e.k === 'take') {
+      players.forEach(x => { if (x.carrying === f) x.carrying = null; });
+      f.state = 'carried'; f.carrier = p; p.carrying = f; if (p === humans[0]) p.protect = 0;
+      announce(`${nameTxt(p)} took the ${teamTxt(f.team)} flag!`); sfx.flagTake(p.team === humans[0].team ? 1 : 0.7);
+    } else if (e.k === 'ret') {
+      f.state = 'home'; f.carrier = null; f.pos.set(f.home.x, 0, f.home.z);
+      announce(`${nameTxt(p)} returned the ${teamTxt(f.team)} flag`); sfx.flagReturn(1);
+    } else if (e.k === 'cap') {
+      if (p.carrying === f) p.carrying = null;
+      f.state = 'home'; f.carrier = null; f.pos.set(f.home.x, 0, f.home.z);
+      p.caps++; if (e.sc) score = e.sc; updateScoreHUD(); sfx.capture();
+      announce(`${nameTxt(p)} CAPTURED the ${teamTxt(f.team)} flag!`);
+      showBanner(`${TEAMS[p.team].name} SCORES!`, TEAMS[p.team].css);
+    }
   }
 }
 function startHostOnline() {
   initAudio();
   const friend = net.friend || { outfit: 'runner', gun: GUNS[0].id };
-  setupMatch({ ...settings, game: 'manhunt', mode: 'online', size: net.same ? Math.max(2, settings.size) : settings.size, friend });
+  const g = settings.game === 'ctf' ? 'ctf' : 'manhunt';
+  setupMatch({ ...settings, game: g, mode: 'online', size: net.same ? Math.max(2, settings.size) : settings.size, friend });
   net.inMatch = true; net.paused = false; net.q = [];
   const me = players.indexOf(net.remote);
-  net.conn.send({ t: 'start', map: settings.map, minutes: settings.minutes, me,
-    roster: players.map(p => ({ team: p.team, name: p === humans[0] ? 'P1' : p.name, outfit: p.outfit, helmet: p.helmet, gun: p.gun.id, x: r2(p.pos.x), z: r2(p.pos.z), yaw: r2(p.yaw) })) });
+  net.conn.send({ t: 'start', game: g, map: settings.map, minutes: settings.minutes, me,
+    roster: players.map(p => ({ team: p.team, name: p === humans[0] ? nickOr('P1') : p.name, outfit: p.outfit, helmet: p.helmet, gun: p.gun.id, x: r2(p.pos.x), z: r2(p.pos.z), yaw: r2(p.yaw) })) });
   beginMatchUI();
 }
 function startOnline(m) {   // friend: the host pressed START
@@ -4960,14 +5000,14 @@ function startOnline(m) {   // friend: the host pressed START
   settings.map = m.map;
   document.querySelectorAll('[data-key="map"] button').forEach(b => b.classList.toggle('on', b.dataset.v === m.map));
   net.inMatch = true; net.paused = false; net.life = 0; net.q = [];
-  setupMatch({ game: 'manhunt', map: m.map, mode: 'online', minutes: m.minutes, size: 0, roster: m.roster, me: m.me });
+  setupMatch({ game: m.game === 'ctf' ? 'ctf' : 'manhunt', map: m.map, mode: 'online', minutes: m.minutes, size: 0, roster: m.roster, me: m.me });
   beginMatchUI();
 }
 function netRoster(cfg) {
   const lids = ['number', 'carbon', 'factory'];
   cfg.roster.forEach((r, i) => {
     const mine = i === cfg.me;
-    const p = makePlayer(r.team ? 1 : 0, mine ? 'You' : String(r.name).slice(0, 24), mine ? 0 : -1, mine ? settings.outfit : OUTFIT_NAMES[r.outfit] ? r.outfit : 'runner',
+    const p = makePlayer(r.team ? 1 : 0, mine ? 'You' : safeTxt(r.name, 24) || 'Player', mine ? 0 : -1, mine ? settings.outfit : OUTFIT_NAMES[r.outfit] ? r.outfit : 'runner',
       lids.includes(r.helmet) ? r.helmet : PLAYER_HELMET, mine ? null : r.gun);
     placeAt(p, { x: +r.x || 0, z: +r.z || 0 }); p.yaw = p.meshYaw = +r.yaw || 0; p.protect = 0;
     if (!mine) p.netCtl = true;
@@ -4988,6 +5028,16 @@ function netSnap(m) {   // friend: where everyone is, from the host
   if (score[0] !== m.sc[0] || score[1] !== m.sc[1]) { score = m.sc; updateScoreHUD(); }
   m.P.forEach((a, i) => { if (players[i].netCtl) netPush(players[i], a); });
   const me = humans[0]; if (me && m.ms > (me.slowT || 0) + 0.3) me.slowT = m.ms;   // a Frost Bomb or Ice Pop got you
+  if (game === 'ctf' && Array.isArray(m.F)) {   // where the flags are
+    const had = me && me.carrying;
+    players.forEach(x => x.carrying = null);
+    m.F.forEach((a, i) => {
+      const f = ctf[i], c = a[0] === 2 ? players[a[1]] : null; if (!f) return;
+      f.state = c ? 'carried' : a[0] === 1 ? 'dropped' : 'home'; f.carrier = c;
+      if (c) c.carrying = f; else f.pos.set(a[2], a[3], a[4]);
+    });
+    if (me && me.carrying && !had) me.protect = 0;
+  }
 }
 function netGuestState(m) {   // host: where the friend is
   const p = net.remote; if (!p || !Array.isArray(m.a)) return;
@@ -5043,22 +5093,26 @@ function netTick(dt) {   // after every frame: send what happened
   if (net.q.length) { net.conn.send({ t: 'ev', e: net.q }); net.q = []; }
   if (!net.inMatch || (state !== 'playing' && state !== 'countdown')) return;
   net.sendT -= dt; if (net.sendT > 0) return; net.sendT = 1 / 20;   // 20 updates a second
-  if (net.role === 'host') net.conn.send({ t: 's', tm: r2(matchTime), sc: score, ms: net.remote ? r2(Math.max(0, net.remote.slowT || 0)) : 0, P: players.map(encP) });
+  if (net.role === 'host') net.conn.send({ t: 's', tm: r2(matchTime), sc: score, ms: net.remote ? r2(Math.max(0, net.remote.slowT || 0)) : 0, P: players.map(encP),
+    F: game === 'ctf' ? ctf.map(f => [f.state === 'home' ? 0 : f.state === 'dropped' ? 1 : 2, f.carrier ? players.indexOf(f.carrier) : -1, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z)]) : 0 });
   else if (humans[0]) net.conn.send({ t: 'g', a: encP(humans[0]), life: net.life, pr: r2(Math.max(0, humans[0].protect)) });
 }
 // ----- menu bits -----
 function netMenuUI() {
   const st = $('netStatus'), linked = !!(net.conn && net.conn.open);
   st.classList.toggle('hidden', !net.role);
-  if (net.role === 'host') st.innerHTML = linked ? `🟢 <b>Your friend is connected!</b> Pick a map and press START. <span>(online plays Manhunt)</span>`
+  if (net.role === 'host') st.innerHTML = linked ? `🟢 <b>${net.friend && net.friend.name ? net.friend.name : 'Your friend'} is connected!</b> Pick a game and map, then press START.`
     : `🌐 Hosting · code <b>${net.code || '…'}</b> · waiting for your friend… <span>(click for the code)</span>`;
   else if (net.role === 'guest') st.innerHTML = linked ? `🟢 <b>Connected!</b> Waiting for the host to press START… <span>(they pick the map)</span>` : `🔗 Connecting…`;
   $('hostBtn').textContent = net.role === 'host' ? '🌐 Hosting…' : '🌐 Host a game';
   $('joinBtn').textContent = net.role === 'guest' ? '🔗 Joined' : '🔗 Join a friend';
+  const bossBtn = document.querySelector('[data-key="game"] [data-v="boss"]');
+  bossBtn.style.display = net.role ? 'none' : '';   // no Boss Fight online (yet)
   if (!net.role) { $('rowGame').style.display = $('rules').style.display = ''; return; }
-  $('rowGame').style.display = $('rowPlayers').style.display = 'none'; $('rules').style.display = 'none';
-  if (settings.game !== 'manhunt') { settings.game = 'manhunt'; document.querySelectorAll('[data-key="game"] button').forEach(b => b.classList.toggle('on', b.dataset.v === 'manhunt')); }
   const guest = net.role === 'guest';
+  $('rowPlayers').style.display = 'none';
+  $('rowGame').style.display = $('rules').style.display = guest ? 'none' : '';
+  if (settings.game === 'boss') { settings.game = 'manhunt'; document.querySelectorAll('[data-key="game"] button').forEach(b => b.classList.toggle('on', b.dataset.v === 'manhunt')); renderControls(); return; }
   ['rowMap', 'rowTeams', 'rowTime'].forEach(id => $(id).style.display = guest ? 'none' : '');
   $('startBtn').textContent = guest ? (linked ? '⏳ WAITING FOR HOST…' : '🔗 CONNECTING…') : linked ? 'START ONLINE!' : 'START!';
   $('startBtn').classList.toggle('locked', guest);
@@ -5083,6 +5137,15 @@ $('netOk').onclick = () => { if (net.boxKind === 'join' && net.role !== 'guest')
 $('netCancel').onclick = () => { sfx.beep(false); if ((net.boxKind === 'join') === (net.role === 'guest') && net.role) netReset(); $('netBox').classList.add('hidden'); };
 $('netTeams').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; net.same = b.dataset.same === '1'; sfx.beep(false); updateNetBox(); });
 $('netInput').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') joinGame(); if (e.key === 'Escape') $('netBox').classList.add('hidden'); });
+$('netNick').value = myNick;
+$('netNick').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('netNick').blur(); if (e.key === 'Escape') $('netBox').classList.add('hidden'); });
+$('netNick').addEventListener('input', e => {
+  e.target.value = e.target.value.replace(/[<>&"'`\\\u0000-\u001f]/g, '').slice(0, 14); myNick = e.target.value.trim();
+  try { localStorage.setItem('paintballNick', myNick); } catch (er) {}
+  const bad = myNick && !cleanNick(myNick);
+  if (bad) netMsg("🙅 Pick a different nickname, that one isn't allowed.", 'bad');
+  clearTimeout(net.nickT); net.nickT = setTimeout(sendHello, 300);   // tell the host your new name
+});
 $('netInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('netBox').addEventListener('click', e => { if (e.target.id === 'netBox') $('netBox').classList.add('hidden'); });
 addEventListener('beforeunload', () => { try { net.conn && net.conn.close(); net.peer && net.peer.destroy(); } catch (e) {} });
@@ -5119,7 +5182,7 @@ function update(dt) {
     const frozen = state === 'countdown';
     for (const p of players) if (p.netCtl) updatePuppet(p, dt); else updatePlayer(p, dt, frozen);
     separatePlayers();
-    if (game === 'ctf' && state === 'playing') updateCTF(dt);
+    if (game === 'ctf' && state === 'playing' && !(net.role === 'guest' && net.inMatch)) updateCTF(dt);   // online: the host runs the flags
   }
   if (game === 'ctf') updateFlagVisuals();
   if (state !== 'over' || true) { updateBalls(dt); updateNades(dt); updateParticles(dt); }
