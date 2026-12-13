@@ -328,7 +328,7 @@
       <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button><button data-v="boss">🤖 Boss Fight</button></div></div>
     <div class="rules" id="rules"></div>
     <div class="row" id="rowMap"><label>Map</label>
-      <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button><button data-v="jungle">🗿 Jungle Ruins</button></div></div>
+      <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button><button data-v="jungle">🗿 Jungle Ruins</button><button data-v="junkyard">🏗️ Junkyard</button></div></div>
     <div class="row" id="rowName"><label>Username</label>
       <input id="nameInput" maxlength="14" placeholder="Make one up (not your real name!)" autocomplete="off" spellcheck="false"></div>
     <div class="row"><label>Outfit</label>
@@ -1762,7 +1762,361 @@ const JUNGLE_MAP = (() => {
   obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
   return map;
 })();
-const MAPS = { arena: ARENA_MAP, forest: FOREST_MAP, jungle: JUNGLE_MAP };
+// =====================================================================
+//  JUNKYARD MAZE MAP: a maze of shipping containers (some you can climb), old cars, a rusty bus
+//  you can walk through and shoot out of, tire piles, oil drums, scrap heaps and a giant tower
+//  crane in the middle that slowly swings a container around in the sky
+// =====================================================================
+const junkGroup = new THREE.Group(); junkGroup.visible = false; scene.add(junkGroup);
+const JUNK = { crane: null, hang: null };
+const JUNK_MAP = (() => {
+  obstacles.length = 0; TOWERS.length = 0;
+  const mark = scene.children.length;
+  let ks = 9137; const kr = (a, b) => { ks = (ks * 16807) % 2147483647; return a + (ks / 2147483647) * (b - a); };   // same junkyard every time
+  const pick = arr => arr[Math.floor(kr(0, arr.length))];
+  const shade = (hex, k) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return '#' + c.getHexString(); };
+  const ob = (x, z, w, dd, h, y0 = 0, extra = {}) => { const o = { kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - dd / 2, maxZ: z + dd / 2, h, y0, ...extra }; obstacles.push(o); return o; };
+  const mesh = (geo, mat, x, y, z, parent = scene) => { const m = shadowy(new THREE.Mesh(geo, mat)); m.position.set(x, y, z); parent.add(m); return m; };
+
+  // ---------- merge lots of little pieces into one mesh per material (keeps it fast) ----------
+  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+  function bucket() {
+    const parts = new Map();
+    return {
+      put(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+        _m4.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s.set(sx, sy, sz));
+        const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(_m4);
+        if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(g);
+      },
+      done(parent = scene) {
+        for (const [mat, list] of parts) {
+          let n = 0; for (const g of list) n += g.attributes.position.count;
+          const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2); let o = 0;
+          for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2); o += g.attributes.position.count; g.dispose(); }
+          const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          geo.computeBoundingSphere(); parent.add(shadowy(new THREE.Mesh(geo, mat)));
+        }
+      },
+    };
+  }
+  const B = bucket();
+  const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 14), CYL8 = new THREE.CylinderGeometry(1, 1, 1, 8);
+
+  // ================= textures =================
+  const groundTex = canvasTex(1024, 1024, (g, w, h) => {   // packed dirt + gravel, oil stains, tire tracks
+    g.fillStyle = '#6e6252'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) { const x = kr(0, w), y = kr(0, h), r = kr(30, 110), c = pick(['84,74,60', '96,86,70', '78,72,66', '110,96,74']);
+      wrapDraw(w, h, x, y, (X, Y) => { const gr = g.createRadialGradient(X, Y, 0, X, Y, r); gr.addColorStop(0, `rgba(${c},.55)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(X - r, Y - r, r * 2, r * 2); }); }
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${pick(['40,36,30', '150,140,120', '120,110,96', '70,64,58', '180,170,150'])},${kr(0.35, 0.9)})`; const s = kr(1, 3.5); g.fillRect(kr(0, w), kr(0, h), s, s); }   // gravel
+    for (let i = 0; i < 14; i++) { const x = kr(0, w), y = kr(0, h), rx = kr(20, 60), ry = rx * kr(0.4, 0.8);   // oil stains
+      wrapDraw(w, h, x, y, (X, Y) => { const gr = g.createRadialGradient(X, Y, 0, X, Y, rx); gr.addColorStop(0, 'rgba(20,18,22,.75)'); gr.addColorStop(0.6, 'rgba(30,26,34,.45)'); gr.addColorStop(1, 'rgba(30,26,34,0)');
+        g.save(); g.translate(X, Y); g.scale(1, ry / rx); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore(); }); }
+    g.strokeStyle = 'rgba(40,34,28,.35)'; g.lineWidth = 9; g.setLineDash([6, 5]);
+    for (let i = 0; i < 4; i++) { const y = kr(0, h), a = kr(-0.2, 0.2); for (const o of [0, 34]) { g.beginPath(); g.moveTo(0, y + o); g.bezierCurveTo(w * 0.3, y + o + a * 200, w * 0.7, y + o - a * 200, w, y + o); g.stroke(); } }
+    g.setLineDash([]);
+  }, 7, 5);
+  // corrugated steel container walls
+  function corrTex(hex, door = false) {
+    const t = canvasTex(512, 256, (g, w, h) => {
+      g.fillStyle = hex; g.fillRect(0, 0, w, h);
+      const N = door ? 0 : 34;
+      for (let i = 0; i < N; i++) { const x = i * w / N, gr = g.createLinearGradient(x, 0, x + w / N, 0);
+        gr.addColorStop(0, shade(hex, -0.09)); gr.addColorStop(0.35, shade(hex, 0.08)); gr.addColorStop(0.7, shade(hex, -0.02)); gr.addColorStop(1, shade(hex, -0.11));
+        g.fillStyle = gr; g.fillRect(x, 0, w / N + 1, h); }
+      if (door) {   // two doors with locking bars + handles
+        g.fillStyle = shade(hex, -0.12); g.fillRect(w / 2 - 3, 0, 6, h);
+        for (let i = 0; i < 4; i++) { const x = w * (0.14 + i * 0.24); g.fillStyle = '#8b8f94'; g.fillRect(x, 10, 9, h - 20);
+          g.fillStyle = '#5c6066'; g.fillRect(x - 6, h * 0.45, 22, 14); g.fillRect(x - 3, 8, 15, 8); g.fillRect(x - 3, h - 16, 15, 8); }
+        for (let i = 0; i < 6; i++) { g.fillStyle = shade(hex, i % 2 ? 0.05 : -0.05); g.fillRect(0, 30 + i * 34, w, 3); }
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 22px Arial'; g.fillText(pick(['JNKU 448213', 'SPLT 772910', 'PNTB 104377', 'BOXX 559102']), 22, 34);
+      }
+      g.fillStyle = shade(hex, -0.2); g.fillRect(0, 0, w, 10); g.fillRect(0, h - 12, w, 12);   // top + bottom rails
+      for (let i = 0; i < (door ? 10 : 24); i++) {   // rust + scratches
+        const x = kr(0, w), y = kr(0, h), r = kr(6, 28), gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(${pick(['120,58,24', '140,70,30', '96,46,20'])},${kr(0.45, 0.8)})`); gr.addColorStop(1, 'rgba(120,58,24,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      for (let i = 0; i < 12; i++) { g.strokeStyle = `rgba(${kr(0, 1) < 0.5 ? '255,255,255' : '0,0,0'},.18)`; g.lineWidth = 1; g.beginPath(); const x = kr(0, w), y = kr(0, h); g.moveTo(x, y); g.lineTo(x + kr(-40, 40), y + kr(-8, 8)); g.stroke(); }
+      if (!door) for (let i = 0; i < 9; i++) { const x = kr(0, w), y = h - kr(10, 60);   // rust streaks running down
+        const gr = g.createLinearGradient(0, y - 50, 0, y); gr.addColorStop(0, 'rgba(110,52,20,0)'); gr.addColorStop(1, 'rgba(110,52,20,.55)'); g.fillStyle = gr; g.fillRect(x, y - 50, kr(3, 8), 50); }
+    });
+    return t;
+  }
+  const CONT_COLORS = ['#b8322a', '#2a62b8', '#2e8a4e', '#d9761f', '#1f8f8f', '#c9a227', '#7b4fa8', '#8a8f96'];
+  const CMAT = CONT_COLORS.map(hex => {
+    const side = corrTex(hex), door = corrTex(hex, true), top = corrTex(shade(hex, -0.1));
+    const M = t => std(0xffffff, 0.6, 0.35, { map: t, bumpMap: t, bumpScale: 0.02 });
+    return { side: M(side), side3: M((() => { const c = side.clone(); c.needsUpdate = true; c.repeat.set(0.5, 1); return c; })()), door: M(door), top: M(top), hex };
+  });
+  let contN = 0;
+  // a shipping container: len along x (alongX) or z; 6 m (20 ft) or 3 m (10 ft); y0 = stacked on something
+  function container(x, z, alongX, len = 6, y0 = 0, ci = null, parent = scene, solid = true) {
+    const C = CMAT[ci == null ? contN++ % CMAT.length : ci], W = 2.44, H = 2.6, sideM = len < 5 ? C.side3 : C.side;
+    const geo = new THREE.BoxGeometry(alongX ? len : W, H, alongX ? W : len);
+    // box faces: +x, -x, +y, -y, +z, -z
+    const mats = alongX ? [C.door, C.side, C.top, C.top, sideM, sideM] : [sideM, sideM, C.top, C.top, C.door, C.side];
+    const m = mesh(geo, mats, x, y0 + H / 2, z, parent);
+    // corner posts (darker steel)
+    const cm = std(new THREE.Color(C.hex).offsetHSL(0, 0, -0.18), 0.6, 0.4);
+    if (parent === scene) for (const a of [-1, 1]) for (const b of [-1, 1]) B.put(BOX, cm, x + a * ((alongX ? len : W) / 2 - 0.06), y0 + H / 2, z + b * ((alongX ? W : len) / 2 - 0.06), 0, 0, 0, 0.14, H + 0.02, 0.14);
+    if (solid) { const o = ob(x, z, alongX ? len : W, alongX ? W : len, y0 + H, y0); o.vis = [m]; }
+    return m;
+  }
+
+  // ================= materials =================
+  const M = {
+    rust: std(0x8a4a26, 0.85, 0.3), steel: std(0x8b9096, 0.45, 0.7), dark: std(0x2a2c30, 0.7, 0.3), rubber: std(0x1c1c1e, 0.95),
+    yellow: std(0xf2b632, 0.5, 0.35), concrete: std(0xa9a49a, 0.95), glass: std(0x2c3c4a, 0.25, 0.4), wood: std(0x9a7448, 0.9),
+    hub: std(0x6f7378, 0.4, 0.8), seat: std(0x6b2e2a, 0.9), stripe: std(0x1f2023, 0.7),
+  };
+  const barbMat = std(0x55585c, 0.5, 0.8);
+
+  // ================= ground, lines, fence =================
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), std(0xffffff, 0.95, 0, { map: (() => { const t = groundTex.clone(); t.needsUpdate = true; t.repeat.set(60, 60); return t; })() }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(AX * 2, AZ * 2), std(0xffffff, 0.92, 0, { map: groundTex }));
+  field.rotation.x = -Math.PI / 2; field.receiveShadow = true; scene.add(field);
+  const paint = (w, h, color, x, z, op = 0.9) => flat(new THREE.PlaneGeometry(w, h), std(color, 0.85, 0, { ...decalOpts, opacity: op }), x, z, 0.007);
+  TEAMS.forEach((t, i) => paint(0.25, AZ * 2, t.color, (i === 0 ? -1 : 1) * 31, 0, 0.8));
+  paint(AX * 2, 0.3, 0xf2d24a, 0, -AZ + 0.4, 0.75); paint(AX * 2, 0.3, 0xf2d24a, 0, AZ - 0.4, 0.75);
+  addBox(-AX - 0.5, 0, 1, AZ * 2 + 2, 3, 'edge'); addBox(AX + 0.5, 0, 1, AZ * 2 + 2, 3, 'edge');
+  addBox(0, -AZ - 0.5, AX * 2, 1, 3, 'edge'); addBox(0, AZ + 0.5, AX * 2, 1, 3, 'edge');
+  {   // chain-link fence with barbed wire on top
+    const FH = 3.4;
+    const alphaTex = canvasTex(64, 64, (g, w) => { g.strokeStyle = '#fff'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, w); g.moveTo(w, 0); g.lineTo(0, w); g.stroke(); });   // diamond wire pattern
+    const fenceMat = std(0x9aa0a6, 0.4, 0.8, { alphaMap: alphaTex, alphaTest: 0.3, side: THREE.DoubleSide });
+    for (const [x, z, len, ry] of [[0, -AZ, AX * 2, 0], [0, AZ, AX * 2, 0], [-AX, 0, AZ * 2, Math.PI / 2], [AX, 0, AZ * 2, Math.PI / 2]]) {
+      const t = alphaTex.clone(); t.needsUpdate = true; t.repeat.set(len * 3, FH * 3);
+      const mt = fenceMat.clone(); mt.alphaMap = t;
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(len, FH), mt); f.position.set(x, FH / 2, z); f.rotation.y = ry; scene.add(f);
+      for (const k of [FH, 0.05]) B.put(CYL8, M.steel, x, k, z, 0, ry, Math.PI / 2, 0.035, len, 0.035);   // top + bottom rails
+      for (let k = 0; k < 3; k++) B.put(CYL8, barbMat, x, FH + 0.18 + k * 0.17, z, 0, ry, Math.PI / 2, 0.01, len, 0.01);   // barbed wire strands
+      for (let o = -len / 2; o <= len / 2 + 0.01; o += 4) {
+        const px = ry ? x : x + o, pz = ry ? z + o : z;
+        B.put(CYL8, M.steel, px, (FH + 0.6) / 2, pz, 0, 0, 0, 0.06, FH + 0.6, 0.06);
+        B.put(BOX, M.steel, px, FH + 0.35, pz, 0, ry, 0.5, 0.04, 0.6, 0.04);   // barbed-wire arms
+      }
+    }
+  }
+
+  // ================= props =================
+  // stack of old tires (you can hide behind it)
+  const TIRE = new THREE.TorusGeometry(0.42, 0.17, 10, 20); TIRE.rotateX(Math.PI / 2);
+  function tires(x, z, n) {
+    for (let i = 0; i < n; i++) B.put(TIRE, M.rubber, x + kr(-0.06, 0.06), 0.17 + i * 0.32, z + kr(-0.06, 0.06), kr(-0.08, 0.08), kr(0, 6), kr(-0.08, 0.08));
+    obstacles.push({ kind: 'cyl', x, z, r: 0.6, h: n * 0.32 + 0.05 });
+  }
+  // oil drum
+  function drum(x, z, tipped = false) {
+    const c = pick([0x2a62b8, 0xb8322a, 0xc9a227, 0x2e8a4e, 0x4a4d52]), mat = std(c, 0.6, 0.45);
+    if (!tipped) {
+      B.put(CYL, mat, x, 0.45, z, 0, 0, 0, 0.3, 0.9, 0.3);
+      for (const y of [0.3, 0.6]) B.put(CYL, M.dark, x, y, z, 0, 0, 0, 0.31, 0.03, 0.31);
+      obstacles.push({ kind: 'cyl', x, z, r: 0.32, h: 0.9 });
+    } else {
+      const a = kr(0, 3); B.put(CYL, mat, x, 0.3, z, 0, a, Math.PI / 2, 0.3, 0.9, 0.3);
+      obstacles.push({ kind: 'cyl', x, z, r: 0.45, h: 0.6 });
+    }
+  }
+  // wooden pallets stacked up
+  function pallets(x, z, n) {
+    for (let i = 0; i < n; i++) { const y = i * 0.16;
+      for (let k = -2; k <= 2; k++) B.put(BOX, M.wood, x + k * 0.27, y + 0.14, z, 0, 0, 0, 0.2, 0.03, 1.2);
+      for (const k of [-0.5, 0, 0.5]) B.put(BOX, M.wood, x, y + 0.06, z + k, 0, 0, 0, 1.2, 0.1, 0.12); }
+    ob(x, z, 1.25, 1.25, n * 0.16 + 0.02);
+  }
+  // an old wrecked car (low cover); stacked = another crushed car on top
+  function car(x, z, alongX, stacked = false) {
+    const col = pick([0x8a3a32, 0x3f6a8a, 0x7a7d3a, 0xb0a99a, 0x5a4a7a, 0x2f5a46]), body = std(col, 0.55, 0.35), L = 4.2, W = 1.8, ry = alongX ? 0 : Math.PI / 2, c = Math.cos(ry), s = Math.sin(ry);
+    const P = (lx, y, lz, w, h, d, mat) => B.put(BOX, mat, x + lx * c + lz * s, y, z - lx * s + lz * c, 0, ry, 0, w, h, d);
+    P(0, 0.62, 0, L, 0.62, W, body); P(-0.2, 1.18, 0, 2.1, 0.55, W - 0.12, body);
+    P(-0.2, 1.18, 0, 2.15, 0.4, W - 0.08, M.glass); P(0.86, 1.18, 0, 0.06, 0.45, W - 0.2, M.glass);
+    P(L / 2 - 0.02, 0.6, 0, 0.06, 0.2, W - 0.3, M.steel); P(-L / 2 + 0.02, 0.6, 0, 0.06, 0.2, W - 0.3, M.steel);   // bumpers
+    for (let k = 0; k < 3; k++) P(kr(-1.6, 1.6), kr(0.4, 0.9), W / 2 + 0.005, kr(0.3, 0.7), kr(0.2, 0.4), 0.02, M.rust);   // rust patches
+    for (const a of [-1.3, 1.3]) for (const b of [-1, 1]) { const flatT = kr(0, 1) < 0.4; B.put(CYL, M.rubber, x + a * c + b * (W / 2 - 0.1) * s, flatT ? 0.26 : 0.33, z - a * s + b * (W / 2 - 0.1) * c, Math.PI / 2, ry, 0, 0.34, 0.22, flatT ? 0.26 : 0.34); }
+    let h = 1.48;
+    if (stacked) {   // a flattened car on top
+      const c2 = std(pick([0x6a6e72, 0x9a5a2a, 0x3a5a7a]), 0.6, 0.35);
+      B.put(BOX, c2, x, 1.48 + 0.35, z, kr(-0.05, 0.05), ry + kr(-0.2, 0.2), kr(-0.06, 0.06), alongX ? L * 0.95 : W, 0.7, alongX ? W : L * 0.95);
+      h = 2.25;
+    }
+    ob(x, z, alongX ? L : W, alongX ? W : L, h);
+  }
+  // pile of scrap metal (pipes, panels, wheels)
+  function scrap(x, z, r) {
+    const g = new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.12 * Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.2); p.setXYZ(i, p.getX(i) * k, y * 0.75 * k, p.getZ(i) * k); }
+    g.computeVertexNormals(); B.put(g, std(0x5a4a3c, 0.95, 0.2, { flatShading: true }), x, 0, z); g.dispose();
+    for (let k = 0; k < 9; k++) { const a = kr(0, 6.3), rr = kr(0, r * 0.7), y = Math.sqrt(Math.max(0, 1 - (rr / r) ** 2)) * r * 0.75;
+      if (k % 3 === 0) B.put(CYL8, M.rust, x + Math.cos(a) * rr, y, z + Math.sin(a) * rr, kr(-1, 1), kr(0, 6), kr(0.6, 1.4), 0.08, kr(1.5, 2.6), 0.08);
+      else if (k % 3 === 1) B.put(BOX, pick([M.rust, M.steel, std(0x3f6a8a, 0.6, 0.4)]), x + Math.cos(a) * rr, y, z + Math.sin(a) * rr, kr(-0.8, 0.8), kr(0, 6), kr(-0.8, 0.8), kr(0.6, 1.2), 0.05, kr(0.4, 0.9));
+      else B.put(TIRE, M.rubber, x + Math.cos(a) * rr, y, z + Math.sin(a) * rr, kr(0.6, 1.4), kr(0, 6), 0); }
+    obstacles.push({ kind: 'cyl', x, z, r: r * 0.85, h: r * 0.7 });
+  }
+  // metal stairs up to the top of a container (each step is low enough to walk up)
+  function stairs(x0, z, dir, n = 6, rise = 0.4, run = 0.5, w = 1.5) {   // x0 = foot of the stairs, dir = which way they climb (+1 / -1 in x)
+    for (let i = 0; i < n; i++) {
+      const h = (i + 1) * rise, x = x0 + dir * (i + 0.5) * run;
+      ob(x, z, run, w, h);
+      B.put(BOX, M.dark, x, h - 0.04, z, 0, 0, 0, run, 0.08, w);
+      B.put(BOX, M.yellow, x + dir * (run / 2 - 0.03), h - 0.02, z, 0, 0, 0, 0.06, 0.05, w + 0.02);
+    }
+    const len = n * run, top = n * rise, ang = Math.atan2(top, len);
+    for (const sd of [-1, 1]) {   // side stringers + handrails
+      B.put(BOX, M.yellow, x0 + dir * len / 2, top / 2 - 0.1, z + sd * (w / 2 + 0.04), 0, 0, dir * ang, Math.hypot(len, top), 0.22, 0.06);
+      B.put(BOX, M.yellow, x0 + dir * len / 2, top / 2 + 0.85, z + sd * (w / 2 + 0.04), 0, 0, dir * ang, Math.hypot(len, top), 0.05, 0.05);
+      for (const k of [0.1, 0.55, 0.95]) { const xx = x0 + dir * len * k, yy = top * k; B.put(BOX, M.yellow, xx, yy + 0.45, z + sd * (w / 2 + 0.04), 0, 0, 0, 0.05, 0.9, 0.05); }
+      ob(x0 + dir * len / 2, z + sd * (w / 2 + 0.04), len, 0.08, top + 0.95, 0, { noBall: true });
+    }
+  }
+  // a rusty old bus: walk in through the back or the side door, shoot out the windows
+  function bus(x, z, sx) {   // runs along x, front faces the middle of the map
+    const L = 9, W = 2.6, H = 2.8, front = -sx, paint = std(0xd8a42a, 0.6, 0.3), T = 0.12;
+    const P = (lx, y, lz, w, h, d, mat) => B.put(BOX, mat, x + lx * front, y, z + lz, 0, 0, 0, w, h, d);
+    // floor + roof
+    P(0, 0.06, 0, L, 0.12, W, M.dark); P(0, H - 0.06, 0, L + 0.1, 0.14, W + 0.1, paint);
+    ob(x, z, L + 0.1, W + 0.1, H + 0.05, H - 0.15);
+    // side walls: solid low part, window gaps, a strip on top; side door near the front on the +z side
+    const LOW = 1.15, WIN0 = LOW, WIN1 = 2.05;
+    for (const sd of [-1, 1]) {
+      const zz = sd * (W / 2 - T / 2), doorAt = sd > 0 ? 2.9 : null;   // lx of the door centre
+      const segs = doorAt ? [[-L / 2, doorAt - 0.6], [doorAt + 0.6, L / 2]] : [[-L / 2, L / 2]];
+      for (const [a, b] of segs) {
+        const mid = (a + b) / 2, len = b - a;
+        P(mid, LOW / 2, zz, len, LOW, T, paint); ob(x + mid * front, z + zz, len, T + 0.02, LOW);
+        P(mid, (WIN1 + H) / 2, zz, len, H - WIN1, T, paint); ob(x + mid * front, z + zz, len, T + 0.02, H, WIN1);
+        P(mid, LOW - 0.1, zz + sd * 0.01, len, 0.12, T, M.stripe);   // black stripe
+        for (let p = a; p <= b + 0.01; p += Math.max(0.9, len / Math.round(len / 1.2))) {   // window posts
+          const pp = Math.min(Math.max(p, a + 0.06), b - 0.06); P(pp, (WIN0 + WIN1) / 2, zz, 0.1, WIN1 - WIN0, T, paint); ob(x + pp * front, z + zz, 0.12, T + 0.02, WIN1, WIN0);
+        }
+      }
+      if (doorAt) { P(doorAt - 0.64, H / 2, zz, 0.08, H, T + 0.02, M.dark); P(doorAt + 0.64, H / 2, zz, 0.08, H, T + 0.02, M.dark); }
+    }
+    // front: windshield frame + engine nose, back left open (the door fell off)
+    P(L / 2 - T / 2, LOW / 2, 0, T, LOW, W, paint); ob(x + (L / 2 - T / 2) * front, z, T + 0.02, W, LOW);
+    P(L / 2 - T / 2, (WIN1 + H) / 2, 0, T, H - WIN1, W, paint); ob(x + (L / 2 - T / 2) * front, z, T + 0.02, W, H, WIN1);
+    P(L / 2 - T / 2, (WIN0 + WIN1) / 2, 0, T, WIN1 - WIN0, 0.12, paint);
+    P(L / 2 + 0.6, 0.65, 0, 1.2, 1.1, W - 0.2, paint); P(L / 2 + 1.21, 0.5, 0, 0.04, 0.5, W - 0.5, M.steel); ob(x + (L / 2 + 0.6) * front, z, 1.2, W - 0.2, 1.2);
+    for (const sd of [-1, 1]) P(L / 2 + 1.22, 0.85, sd * 0.85, 0.03, 0.2, 0.3, std(0xfff2b0, 0.3, 0, { emissive: 0x332a10 }));   // headlights
+    P(-L / 2 + 0.06, H - 0.35, 0, 0.12, 0.5, W, paint);   // back: just the top frame
+    // seats inside (low, you can crouch behind them)
+    for (let k = -3; k <= 2; k++) for (const sd of [-1, 1]) { if (sd > 0 && k === 2) continue; P(k * 1.1 + 0.3, 0.45, sd * 0.75, 0.5, 0.5, 0.9, M.seat); P(k * 1.1 + 0.08, 0.85, sd * 0.75, 0.1, 0.6, 0.9, M.seat); }
+    // flat tires + rust
+    for (const a of [-3, 2.6]) for (const sd of [-1, 1]) B.put(CYL, M.rubber, x + a * front, 0.36, z + sd * (W / 2 + 0.02), Math.PI / 2, 0, 0, 0.48, 0.3, 0.4);
+    for (let k = 0; k < 8; k++) P(kr(-L / 2, L / 2), kr(0.3, 1.0), (kr(0, 1) < 0.5 ? -1 : 1) * (W / 2 + 0.002), kr(0.4, 1.1), kr(0.2, 0.5), 0.01, M.rust);
+    // name on the side
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.42), std(0xffffff, 0.8, 0, { map: canvasTex(1024, 128, (g, w, h) => { g.fillStyle = '#d8a42a'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f2023'; g.font = 'bold 64px Arial Black, Arial'; g.textAlign = 'center'; g.fillText('SPLAT SCHOOL DISTRICT', w / 2, 88, w - 40); }), ...decalOpts }));
+    sign.position.set(x + 0.6 * front, 2.45, z - W / 2 - 0.01); sign.rotation.y = Math.PI; scene.add(sign);
+  }
+  // giant tower crane in the middle: the mast is solid, the arm turns slowly with a container hanging off it
+  function crane() {
+    const MH = 18, P = 1.1;
+    ob(0, 0, P * 2 + 0.3, P * 2 + 0.3, MH + 1);
+    // concrete base you can stand next to
+    B.put(BOX, M.concrete, 0, 0.2, 0, 0, 0, 0, 4.2, 0.4, 4.2); ob(0, 0, 4.2, 4.2, 0.4);
+    for (const [bx, bz] of [[1.6, 1.6], [-1.6, 1.6], [1.6, -1.6], [-1.6, -1.6]]) { B.put(BOX, M.concrete, bx, 0.7, bz, 0, 0, 0, 0.9, 0.6, 0.9); ob(bx, bz, 0.9, 0.9, 1.0); }
+    // lattice mast
+    for (const a of [-1, 1]) for (const b of [-1, 1]) B.put(BOX, M.yellow, a * P, MH / 2 + 0.4, b * P, 0, 0, 0, 0.16, MH, 0.16);
+    for (let y = 0.4; y < MH; y += 2) {
+      for (const sd of [-1, 1]) { B.put(BOX, M.yellow, 0, y + 0.4, sd * P, 0, 0, 0, P * 2, 0.1, 0.1); B.put(BOX, M.yellow, sd * P, y + 0.4, 0, 0, 0, 0, 0.1, 0.1, P * 2); }
+      const dl = Math.hypot(P * 2, 2), da = Math.atan2(2, P * 2);
+      for (const sd of [-1, 1]) { B.put(BOX, M.yellow, 0, y + 1.4, sd * P, 0, 0, sd * da, dl, 0.08, 0.08); B.put(BOX, M.yellow, sd * P, y + 1.4, 0, -sd * da, 0, 0, 0.08, 0.08, dl); }
+    }
+    // the part that turns
+    const top = new THREE.Group(); top.position.set(0, MH + 0.4, 0); scene.add(top); JUNK.crane = top;
+    const T = bucket(), JL = 24, BL = 9;
+    T.put(BOX, M.yellow, 0, 0.3, 0, 0, 0, 0, 2.6, 0.6, 2.6);   // turntable
+    T.put(BOX, M.yellow, 0.4, 1.6, 1.4, 0, 0, 0, 1.6, 1.8, 1.3); T.put(BOX, M.glass, 1.21, 1.75, 1.4, 0, 0, 0, 0.02, 1.0, 1.1);   // driver's cab
+    for (let y = 0.6; y < 5; y += 2.2) for (const a of [-1, 1]) for (const b of [-1, 1]) T.put(BOX, M.yellow, a * 0.5, y + 1.1, b * 0.5, 0, 0, 0, 0.12, 2.2, 0.12);   // tip tower
+    for (const [len, dir] of [[JL, 1], [BL, -1]]) {
+      const cx = dir * len / 2;
+      for (const sd of [-1, 1]) T.put(BOX, M.yellow, cx, 0.7, sd * 0.55, 0, 0, 0, len, 0.12, 0.12);   // bottom chords
+      T.put(BOX, M.yellow, cx, 1.7, 0, 0, 0, 0, len, 0.12, 0.12);   // top chord
+      for (let x = 0; x < len; x += 1.5) {   // zig-zag braces
+        const px = dir * (x + 0.75);
+        for (const sd of [-1, 1]) T.put(BOX, M.yellow, px, 1.2, sd * 0.28, sd * 0.5, 0, (x / 1.5) % 2 ? 0.55 : -0.55, 0.08, 1.15, 0.08);
+        T.put(BOX, M.yellow, px, 0.7, 0, 0, 0, 0, 0.08, 0.08, 1.1);
+      }
+    }
+    for (const sd of [-1, 1]) {   // cables from the tip tower out to both ends
+      const a1 = Math.atan2(5.6 - 1.7, JL * 0.7), l1 = Math.hypot(JL * 0.7, 5.6 - 1.7); T.put(CYL8, M.dark, JL * 0.35, (5.6 + 1.7) / 2, sd * 0.05, 0, 0, Math.PI / 2 + a1, 0.025, l1, 0.025);
+      const a2 = Math.atan2(5.6 - 1.7, BL), l2 = Math.hypot(BL, 5.6 - 1.7); T.put(CYL8, M.dark, -BL / 2, (5.6 + 1.7) / 2, sd * 0.05, 0, 0, Math.PI / 2 - a2, 0.025, l2, 0.025);
+    }
+    for (let k = 0; k < 3; k++) T.put(BOX, M.concrete, -BL + 1 + k * 1.15, 0.2, 0, 0, 0, 0, 1.05, 1.5, 1.6);   // counterweights
+    T.done(top);
+    // trolley + cable + hanging container
+    const trolley = new THREE.Group(); trolley.position.set(15, 0.55, 0); top.add(trolley);
+    mesh(new THREE.BoxGeometry(1.2, 0.3, 1.2), M.dark, 0, 0, 0, trolley);
+    const hang = new THREE.Group(); trolley.add(hang); JUNK.hang = hang;
+    const DROP = 5;   // container bottom ends up about 10 m off the ground
+    for (const sd of [-1, 1]) mesh(new THREE.CylinderGeometry(0.03, 0.03, DROP, 6), M.dark, 0, -DROP / 2, sd * 0.3, hang);
+    mesh(new THREE.BoxGeometry(0.5, 0.4, 0.8), M.yellow, 0, -DROP, 0, hang);
+    const _a = new THREE.Vector3(), _b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {   // lifting slings from the hook to the container's corners
+      _a.set(0, -DROP - 0.2, 0); _b.set(a * 2.8, -DROP - 1.6, b * 1.1); const len = _a.distanceTo(_b);
+      const c = mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 5), M.dark, (_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2, hang);
+      c.quaternion.setFromUnitVectors(up, _b.clone().sub(_a).normalize());
+    }
+    container(0, 0, true, 6, -DROP - 1.6 - 2.6, 6, hang, false);
+  }
+
+  // ================= the layout (left half, mirrored to the right so it's fair) =================
+  crane();
+  for (const sx of [-1, 1]) {
+    const X = v => v * -sx;   // positions below are written for the LEFT (blue) side
+    ks = 9137 + 0;   // same random choices on both sides
+    // base cover: two containers standing on end near the flag
+    container(X(-27), -8.5, false); container(X(-27), 8.5, false);
+    drum(X(-29.5), -4.5); drum(X(-29.2), -3.7); drum(X(-29.6), 4.2, true);
+    // climbable container with stairs, a 10 ft box on top for cover (top deck at 2.6 m)
+    container(X(-16), 18, true); stairs(X(-9.8), 18, sx, 6, 0.4, 0.55, 1.5);   // top step tucks right up against the container
+    container(X(-17.5), 18, true, 3, 2.6);
+    // a double stack (tall wall) on the other side
+    container(X(-16), -18, true); container(X(-16.4), -18, true, 6, 2.6);
+    // the maze
+    container(X(-11), -4, false); container(X(-21), 2.5, true); container(X(-7.5), 9.5, true);
+    container(X(-6), -19.5, false); container(X(-23), -22.5, true); container(X(-30), 21.5, true);
+    container(X(-33.5), -20, false); container(X(-12.5), 25, true, 3);
+    bus(X(-19.5), -11, sx);
+    // old cars
+    car(X(-4.5), 0, false); car(X(-15), 9.5, true, true); car(X(-24), 14, false); car(X(-31.5), -13.5, true); car(X(-9), -13, true);
+    // tires, drums, pallets, scrap
+    tires(X(-19), -1.8, 4); tires(X(-18.2), -1.2, 3); tires(X(-26.5), 1, 2); tires(X(-3.5), 14.5, 4); tires(X(-2.8), 15.3, 3); tires(X(-34), 15, 4);
+    tires(X(-10.5), 21.2, 3); tires(X(-20), 25, 4); tires(X(-3), -9.5, 3);
+    drum(X(-13.5), 13.5); drum(X(-14.2), 14.1); drum(X(-13.2), 14.6, true); drum(X(-7.5), -25); drum(X(-8.2), -25.6);
+    pallets(X(-10), 3.5, 5); pallets(X(-25.5), -15.5, 4); pallets(X(-2.5), 22, 6); pallets(X(-35.5), 25, 3);
+    scrap(X(-7.5), 14.5, 1.7); scrap(X(-28.5), -25, 2.0); scrap(X(-3), -24.5, 1.5);
+  }
+
+  // ================= outside the fence: mountains of junk =================
+  const outside = (x, z) => Math.abs(x) > AX + 2 || Math.abs(z) > AZ + 2;
+  for (let k = 0; k < 26; k++) {   // container stacks
+    const a = kr(0, 6.28), r = kr(48, 75), x = Math.cos(a) * r * 1.2, z = Math.sin(a) * r * 0.85; if (!outside(x, z)) continue;
+    const alongX = kr(0, 1) < 0.5, n = 1 + Math.floor(kr(0, 3));
+    for (let i = 0; i < n; i++) container(x + kr(-0.4, 0.4), z + kr(-0.4, 0.4), alongX, 6, i * 2.6, null, scene, false);
+  }
+  for (let k = 0; k < 18; k++) {   // stacks of crushed cars
+    const a = kr(0, 6.28), x = Math.cos(a) * kr(46, 62) * 1.15, z = Math.sin(a) * kr(36, 50); if (!outside(x, z)) continue;
+    for (let i = 0; i < 2 + Math.floor(kr(0, 4)); i++) B.put(BOX, std(pick([0x8a3a32, 0x3f6a8a, 0x7a7d3a, 0xb0a99a, 0x6a6e72, 0x9a5a2a]), 0.6, 0.35), x + kr(-0.3, 0.3), 0.35 + i * 0.72, z + kr(-0.3, 0.3), kr(-0.05, 0.05), kr(0, 6), kr(-0.05, 0.05), 4, 0.68, 1.8);
+  }
+  for (let k = 0; k < 22; k++) { const a = kr(0, 6.28), x = Math.cos(a) * kr(48, 90) * 1.2, z = Math.sin(a) * kr(38, 80); if (outside(x, z)) { scrap(x, z, kr(3, 6)); obstacles.pop(); } }
+  for (let k = 0; k < 16; k++) { const a = kr(0, 6.28), x = Math.cos(a) * kr(44, 58) * 1.15, z = Math.sin(a) * kr(33, 44); if (outside(x, z)) { tires(x, z, 3 + Math.floor(kr(0, 4))); obstacles.pop(); } }
+  {   // the junkyard office
+    const ox = -52, oz = -40;
+    B.put(BOX, std(0xc8c2b4, 0.9), ox, 1.8, oz, 0, 0.3, 0, 8, 3.6, 5); B.put(BOX, std(0x6a3a2a, 0.8), ox, 3.75, oz, 0, 0.3, 0, 8.6, 0.3, 5.6);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.3), std(0xffffff, 0.8, 0, { map: canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#f2b632'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f2023'; g.font = 'bold 54px Arial Black, Arial'; g.textAlign = 'center'; g.fillText("JUNKYARD MAZE", w / 2, 68); }) }));
+    sign.position.set(ox + Math.sin(0.3) * 2.6, 4.7, oz + Math.cos(0.3) * 2.6); sign.rotation.y = 0.3; scene.add(sign);
+    for (const sd of [-1, 1]) B.put(BOX, M.steel, ox + Math.sin(0.3) * 2.6 + Math.cos(0.3) * sd * 3, 4.4, oz + Math.cos(0.3) * 2.6 - Math.sin(0.3) * sd * 3, 0, 0.3, 0, 0.1, 1.2, 0.1);
+  }
+  for (let i = 0; i < 14; i++) {   // dusty hills far away
+    const a = (i / 14) * Math.PI * 2, r = kr(170, 220);
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(kr(40, 70), 24, 12), std(0x8a7a5e, 1)); hill.scale.y = kr(0.25, 0.4); hill.position.set(Math.cos(a) * r * 1.2, -2, Math.sin(a) * r); scene.add(hill);
+  }
+  B.done();
+  scene.children.slice(mark).forEach(o => junkGroup.add(o));
+  const map = { obs: obstacles.slice(), towers: [], fog: [0xcfc4ad, 40, 210] };
+  obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
+  return map;
+})();
+const MAPS = { arena: ARENA_MAP, forest: FOREST_MAP, jungle: JUNGLE_MAP, junkyard: JUNK_MAP };
 
 // =====================================================================
 //  COLLISION + LINE OF SIGHT
@@ -1864,7 +2218,7 @@ let currentMap = 'arena';
 // Switch which map is loaded: shows its stuff, swaps in its walls, towers and bot paths
 function setMap(name) {
   const M = MAPS[name] || ARENA_MAP; currentMap = name;
-  arenaGroup.visible = !MAPS[name] || name === 'arena'; forestGroup.visible = name === 'forest'; jungleGroup.visible = name === 'jungle';
+  arenaGroup.visible = !MAPS[name] || name === 'arena'; forestGroup.visible = name === 'forest'; jungleGroup.visible = name === 'jungle'; junkGroup.visible = name === 'junkyard';
   obstacles.length = 0; obstacles.push(...M.obs); TOWERS.length = 0; TOWERS.push(...M.towers);
   if (!M.grid) M.grid = buildGrid(); else blocked.set(M.grid);
   scene.fog.color.setHex(M.fog[0]); scene.fog.near = M.fog[1]; scene.fog.far = M.fog[2];
@@ -1991,9 +2345,9 @@ const G = {
 //  Arena CPUs:  8 Lightweight Runner, 9 90s Throwback, 10 Team Captain
 // =====================================================================
 const OUTFIT_NAMES = { camo: 'Woodsball Camo', operator: 'Tactical Operator', ghillie: 'Ghillie Sniper', runner: 'Lightweight Runner', retro: '90s Throwback', captain: 'Team Captain' };
-const MAP_OUTFITS = { forest: ['camo', 'operator', 'ghillie'], jungle: ['camo', 'operator', 'ghillie'], arena: ['runner', 'retro', 'captain'] };
+const MAP_OUTFITS = { forest: ['camo', 'operator', 'ghillie'], jungle: ['camo', 'operator', 'ghillie'], junkyard: ['operator', 'retro', 'runner'], arena: ['runner', 'retro', 'captain'] };
 // dirt-bike helmets (from helmets.js): CPUs take turns wearing these on each map, players wear Big Number
-const MAP_HELMETS = { forest: ['number', 'carbon'], jungle: ['number', 'carbon'], arena: ['number', 'factory'] };
+const MAP_HELMETS = { forest: ['number', 'carbon'], jungle: ['number', 'carbon'], junkyard: ['factory', 'number'], arena: ['number', 'factory'] };
 const PLAYER_HELMET = 'number';
 const HELMET_CACHE = {};
 function addHelmet(head, id, team) {   // build each helmet once per team, then copy it (copies share shapes + paint)
@@ -5233,6 +5587,9 @@ addEventListener('beforeunload', () => { try { net.conn && net.conn.close(); net
 function update(dt) {
   clock += dt;
   flags.forEach((f, i) => { f.rotation.y = (i ? Math.PI : 0) + Math.sin(clock * 2 + i) * 0.25; });
+  if (junkGroup.visible && JUNK.crane) {   // the junkyard crane slowly turns, its container swaying a little
+    JUNK.crane.rotation.y = clock * 0.1; JUNK.hang.rotation.z = Math.sin(clock * 0.7) * 0.04; JUNK.hang.rotation.x = Math.sin(clock * 0.53) * 0.03;
+  }
   if (state === 'paused') return;
 
   if (state === 'countdown') {
