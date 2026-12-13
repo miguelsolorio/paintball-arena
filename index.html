@@ -38,7 +38,7 @@
   /* ===== game lobby menu ===== */
   #menu.lobby { display: grid; grid-template-columns: minmax(250px, 310px) 1fr minmax(250px, 320px); grid-template-rows: auto 1fr auto;
     grid-template-areas: "top top top" "left hero right" "bottom bottom bottom"; gap: 14px 18px; align-items: start; justify-content: stretch; padding: 16px 22px;
-    background: radial-gradient(ellipse at 50% 55%, rgba(8,12,28,.05), rgba(5,8,20,.75)); }
+    background: #000; }   /* plain black lobby */
   .lbTop { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .lbTitle { font-size: clamp(30px, 4.4vw, 52px); margin: 0; transform: rotate(-3deg); }
   .lbTitle small { letter-spacing: .4em; margin-top: 4px; }
@@ -5032,7 +5032,7 @@ function goMenu() {
   $('end').classList.add('hidden'); $('pause').classList.add('hidden'); $('countdown').classList.add('hidden');
   hudEl.classList.add('hidden'); $('menu').classList.remove('hidden'); renderPoints();
   if (document.pointerLockElement) document.exitPointerLock();
-  setupMatch({ mode: 'attract', size: 4, minutes: 999 }); // bots play in the background
+  clearWorld(); // the lobby is just a plain black background (no game going on behind it)
 }
 function pauseGame() {
   if (state !== 'playing' && state !== 'countdown') return;
@@ -5123,7 +5123,6 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   const key = seg.dataset.key, v = btn.dataset.v;
   settings[key] = ['size', 'minutes', 'look'].includes(key) ? Number(v) : v;
   initAudio(); sfx.beep(false);
-  if (key === 'map' && state === 'menu') goMenu(); // show the new map behind the menu
   renderControls();
 }));
 function renderControls() {
@@ -5812,15 +5811,10 @@ function updateCamera(h) {
 
 function render() {
   const w = innerWidth, h = innerHeight;
-  if (state === 'menu' || humans.length === 0) {
-    menuAngle += 0.0012;
-    menuCam.position.set(Math.cos(menuAngle) * 50, 24, Math.sin(menuAngle) * 38);
-    menuCam.lookAt(0, 0, 0);
-    menuCam.aspect = w / h; menuCam.updateProjectionMatrix();
+  if (state === 'menu' || humans.length === 0) {   // lobby: plain black, nothing moving
     renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
-    renderer.shadowMap.needsUpdate = true;
-    for (const p of players) { if (p.tag) p.tag.visible = false; if (p.crown) p.crown.visible = false; }
-    renderer.render(scene, menuCam);
+    const oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.setClearColor(oc, oa);
     return;
   }
   const n = humans.length, vw = w / n;
