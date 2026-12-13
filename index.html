@@ -95,6 +95,9 @@
   #netInput:focus { border-color: #2f7bff; }
   #netNick { width: 100%; padding: 9px 12px; font-size: 20px; font-weight: 800; text-align: center; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #ffd84a; outline: none; font-family: inherit; margin-bottom: 8px; }
   #netNick:focus { border-color: #ffd84a; }
+  #nameInput { flex: 1; padding: 10px 14px; font-size: 17px; font-weight: 800; border-radius: 10px; border: 2px solid rgba(255,255,255,.22); background: rgba(0,0,0,.3); color: #ffd84a; outline: none; font-family: inherit; }
+  #nameInput:focus { border-color: #ffd84a; }
+  #nameInput::placeholder { color: rgba(255,255,255,.4); font-weight: 600; }
   /* admin code */
   .adminBtn { display: block; margin: 10px auto 0; padding: 7px 16px; font-size: 14px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
   .adminBtn:hover { background: rgba(255,255,255,.2); color: #fff; }
@@ -322,6 +325,8 @@
     <div class="rules" id="rules"></div>
     <div class="row" id="rowMap"><label>Map</label>
       <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button><button data-v="jungle">🗿 Jungle Ruins</button></div></div>
+    <div class="row" id="rowName"><label>Username</label>
+      <input id="nameInput" maxlength="14" placeholder="Make one up (not your real name!)" autocomplete="off" spellcheck="false"></div>
     <div class="row"><label>Outfit</label>
       <div class="seg"><button class="ofBtn" id="ofBtn0"><img alt=""><span class="nm"></span><span class="ch">Change ▸</span></button>
         <button class="ofBtn" id="ofBtn1"><img alt=""><span class="nm"></span><span class="ch">Change ▸</span></button></div></div>
@@ -2919,7 +2924,31 @@ function makePlayer(team, name, humanIndex, outfit, helmet, gunId = null) {
     bot: { think: 0, repath: 0, path: null, pi: 0, target: null, react: 0, strafe: 1, strafeT: 0, stuckT: 0, flank: rand(-8, 8), lastPos: { x: 0, z: 0 } },
   };
   setLayer(p.mesh, p.human ? 1 + humanIndex : 0);
+  p.tagName = humanIndex === 0 ? nickOr('P1') : humanIndex === 1 ? 'P2' : name;
+  p.tag = makeNameTag(p.tagName, team); p.tag.layers.set(p.human ? 1 + humanIndex : 0); p.mesh.add(p.tag);
   return p;
+}
+// ---- name tags: a little sign floating over each player's head ----
+const TAG_ENEMY_RANGE = 22;   // you only see enemy names up close (so tags don't give away hiding spots)
+function makeNameTag(text, team) {
+  const W = 512, H = 112, c = makeCanvas(W, H, () => {}), g = c.getContext('2d');
+  g.font = '900 60px Arial Black, Arial, sans-serif';
+  const tw = Math.min(W - 24, g.measureText(text).width + 52), x0 = (W - tw) / 2;
+  g.fillStyle = 'rgba(8,12,22,.72)'; g.strokeStyle = TEAMS[team].css; g.lineWidth = 7;
+  g.beginPath(); g.roundRect(x0, 12, tw, H - 24, 26); g.fill(); g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  g.shadowColor = TEAMS[team].css; g.shadowBlur = 12;
+  g.fillText(text, W / 2, H / 2 + 3, W - 60);
+  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false }));
+  sp.scale.set(0.3, 0.3 * H / W, 1); sp.position.y = 2.35; sp.renderOrder = 5; sp.visible = false;
+  return sp;
+}
+function showTagsFor(h) {   // before drawing one player's view: which name tags they can see
+  for (const p of players) {
+    if (!p.tag) continue;
+    p.tag.visible = p.alive && p !== h && (p.team === h.team || Math.hypot(p.pos.x - h.pos.x, p.pos.z - h.pos.z) < TAG_ENEMY_RANGE);
+  }
 }
 function spawnPoint(team, i, n) {
   const s = team === 0 ? -1 : 1;
@@ -2938,7 +2967,7 @@ function placeAt(p, sp) {
 }
 
 function clearWorld() {
-  for (const p of players) scene.remove(p.mesh);
+  for (const p of players) { scene.remove(p.mesh); if (p.tag) { p.tag.material.map.dispose(); p.tag.material.dispose(); } }
   players = []; humans = [];
   for (const b of balls) { b.mesh.visible = false; ballPool.push(b.mesh); } balls.length = 0;
   for (const m of particles) { m.visible = false; partPool.push(m); } particles.length = 0;
@@ -5137,15 +5166,21 @@ $('netOk').onclick = () => { if (net.boxKind === 'join' && net.role !== 'guest')
 $('netCancel').onclick = () => { sfx.beep(false); if ((net.boxKind === 'join') === (net.role === 'guest') && net.role) netReset(); $('netBox').classList.add('hidden'); };
 $('netTeams').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; net.same = b.dataset.same === '1'; sfx.beep(false); updateNetBox(); });
 $('netInput').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') joinGame(); if (e.key === 'Escape') $('netBox').classList.add('hidden'); });
-$('netNick').value = myNick;
-$('netNick').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('netNick').blur(); if (e.key === 'Escape') $('netBox').classList.add('hidden'); });
-$('netNick').addEventListener('input', e => {
+$('netNick').value = $('nameInput').value = myNick;
+function nickTyped(e) {
   e.target.value = e.target.value.replace(/[<>&"'`\\\u0000-\u001f]/g, '').slice(0, 14); myNick = e.target.value.trim();
+  for (const id of ['netNick', 'nameInput']) if ($(id) !== e.target) $(id).value = e.target.value;
   try { localStorage.setItem('paintballNick', myNick); } catch (er) {}
   const bad = myNick && !cleanNick(myNick);
-  if (bad) netMsg("🙅 Pick a different nickname, that one isn't allowed.", 'bad');
+  $('nameInput').style.borderColor = bad ? '#ff3b3b' : '';
+  $('nameInput').title = bad ? "That name isn't allowed. Pick a different one!" : '';
+  if (bad && e.target.id === 'netNick') netMsg("🙅 Pick a different nickname, that one isn't allowed.", 'bad');
   clearTimeout(net.nickT); net.nickT = setTimeout(sendHello, 300);   // tell the host your new name
-});
+}
+for (const id of ['netNick', 'nameInput']) {
+  $(id).addEventListener('input', nickTyped);
+  $(id).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); if (e.key === 'Escape' && id === 'netNick') $('netBox').classList.add('hidden'); });
+}
 $('netInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('netBox').addEventListener('click', e => { if (e.target.id === 'netBox') $('netBox').classList.add('hidden'); });
 addEventListener('beforeunload', () => { try { net.conn && net.conn.close(); net.peer && net.peer.destroy(); } catch (e) {} });
@@ -5270,6 +5305,7 @@ function render() {
     menuCam.aspect = w / h; menuCam.updateProjectionMatrix();
     renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
     renderer.shadowMap.needsUpdate = true;
+    for (const p of players) if (p.tag) p.tag.visible = false;
     renderer.render(scene, menuCam);
     return;
   }
@@ -5281,7 +5317,7 @@ function render() {
     c.aspect = vw / h; c.fov = baseFov + (hu.gun.zoom - baseFov) * (hu.alive ? hu.zoom || 0 : 0); c.updateProjectionMatrix();
     renderer.setViewport(i * vw, 0, vw, h); renderer.setScissor(i * vw, 0, vw, h);
     if (i === 0) renderer.shadowMap.needsUpdate = true; // shadows once per frame
-    updateMarks(hu);
+    updateMarks(hu); showTagsFor(hu);
     const leafOff = hu.alive && fxOn(hu, 'night') ? LEAFY.filter(o => o.visible) : null;   // night vision: see through leaves
     if (leafOff) leafOff.forEach(o => o.visible = false);
     if (hu.alive && hu.gun.heat && (hu.zoom || 0) > 0.5) renderThermal(c, hu); else renderer.render(scene, c);
