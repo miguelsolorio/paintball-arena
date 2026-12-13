@@ -218,6 +218,10 @@
     font-weight: bold; font-size: 18px; font-family: 'Arial Black', Impact, sans-serif; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
   .kills { position: absolute; right: 14px; bottom: 14px; background: rgba(0,0,0,.55); padding: 7px 14px;
     border-radius: 10px; font-size: 18px; font-weight: bold; }
+  .kills .crownMe { display: none; margin-right: 6px; filter: drop-shadow(0 0 6px #ffd84a); }
+  .kills.lead { border: 2px solid #ffd84a; box-shadow: 0 0 14px rgba(255,216,74,.45); }
+  .kills.lead .crownMe { display: inline-block; animation: crownBob 1.4s ease-in-out infinite; }
+  @keyframes crownBob { 50% { transform: translateY(-3px) rotate(-6deg); } }
   /* sniper scope (right-click) */
   .scope { position: absolute; inset: 0; pointer-events: none; opacity: 0; overflow: hidden; }
   .lens { position: absolute; left: 50%; top: 50%; height: 86%; aspect-ratio: 1; max-width: 96%; transform: translate(-50%, -50%); border-radius: 50%;
@@ -2926,6 +2930,7 @@ function makePlayer(team, name, humanIndex, outfit, helmet, gunId = null) {
   setLayer(p.mesh, p.human ? 1 + humanIndex : 0);
   p.tagName = humanIndex === 0 ? nickOr('P1') : humanIndex === 1 ? 'P2' : name;
   p.tag = makeNameTag(p.tagName, team); p.tag.layers.set(p.human ? 1 + humanIndex : 0); p.mesh.add(p.tag);
+  p.crown = makeCrown(); p.crown.layers.set(p.human ? 1 + humanIndex : 0); p.mesh.add(p.crown);
   return p;
 }
 // ---- name tags: a little sign floating over each player's head ----
@@ -2948,6 +2953,7 @@ function showTagsFor(h) {   // before drawing one player's view: which name tags
   for (const p of players) {
     if (!p.tag) continue;
     p.tag.visible = p.alive && p !== h && (p.team === h.team || Math.hypot(p.pos.x - h.pos.x, p.pos.z - h.pos.z) < TAG_ENEMY_RANGE);
+    if (p.crown) { p.crown.visible = p.tag.visible && !!p.crowned; p.crown.center.set(0.5, -0.5 - Math.sin(clock * 3 + p.team) * 0.06); }   // bobbing just above the tag
   }
 }
 function spawnPoint(team, i, n) {
@@ -2967,7 +2973,8 @@ function placeAt(p, sp) {
 }
 
 function clearWorld() {
-  for (const p of players) { scene.remove(p.mesh); if (p.tag) { p.tag.material.map.dispose(); p.tag.material.dispose(); } }
+  for (const p of players) { scene.remove(p.mesh); if (p.tag) { p.tag.material.map.dispose(); p.tag.material.dispose(); } if (p.crown) p.crown.material.dispose(); }
+  crownKing = null;
   players = []; humans = [];
   for (const b of balls) { b.mesh.visible = false; ballPool.push(b.mesh); } balls.length = 0;
   for (const m of particles) { m.visible = false; partPool.push(m); } particles.length = 0;
@@ -3039,7 +3046,7 @@ function buildViews() {
         <div class="post t"></div><div class="post b"></div><div class="post l"></div><div class="post r"></div><div class="dot"></div><div class="thermTag">🔥 THERMAL</div></div></div>
       <div class="cross"></div><div class="hitmark">SPLAT! +1</div><div class="crit">WEAK SPOT! ×3</div>
       <div class="tag" style="background:${t.css}">${duo ? h.name + ' • ' : 'YOU • '}${t.name}</div>
-      <div class="kills">Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div><div class="myHp"><i></i><span></span></div><div class="dmg"></div>' : ''}
+      <div class="kills"><b class="crownMe">👑</b>Splats: <span>0</span></div>${game === 'boss' ? '<div class="lives"></div><div class="myHp"><i></i><span></span></div><div class="dmg"></div>' : ''}
       <div class="taskbar">${h.slots.map((it, k) => `<div class="slot ${it ? '' : 'empty'} ${it && it.nade ? 'nade' : ''}"><span class="key">${duo && i === 1 ? '7890'[k] : k + 1}</span>${it ? `<img src="${itemPicture(it.id, h.team)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
       <div class="snackbar">${h.snacks.map((sn, k) => `<div class="slot snackSlot ${sn ? '' : 'empty'}"><span class="key">${duo && i === 1 ? 'NM'[k] : 'RT'[k]}</span>${sn ? `<img src="${snackPicture(sn.id)}" alt="">` : ''}<div class="cdv"></div><span class="cdt"></span></div>`).join('')}</div>
       <div class="fxRow"></div><div class="fxTint"></div><div class="snackToast"></div>
@@ -3047,13 +3054,48 @@ function buildViews() {
       <div class="out"><img src="${splatImg[1 - h.team]}"><div class="outText"><b>SPLAT!</b><span></span></div></div>`;
     viewsEl.appendChild(v);
     views.push({
-      el: v, kills: v.querySelector('.kills span'), hit: v.querySelector('.hitmark'), crit: v.querySelector('.crit'),
+      el: v, kills: v.querySelector('.kills span'), killBox: v.querySelector('.kills'), hit: v.querySelector('.hitmark'), crit: v.querySelector('.crit'),
       out: v.querySelector('.out'), outText: v.querySelector('.outText span'), outImg: v.querySelector('.out img'),
       hint: v.querySelector('.hint'), note: v.querySelector('.flagNote'), slotEls: [...v.querySelectorAll('.taskbar .slot')], snackEls: [...v.querySelectorAll('.snackSlot')], fxRow: v.querySelector('.fxRow'), fxTint: v.querySelector('.fxTint'), toast: v.querySelector('.snackToast'), lives: v.querySelector('.lives'), myHp: v.querySelector('.myHp i'), myHpTxt: v.querySelector('.myHp span'), dmg: v.querySelector('.dmg'), cross: v.querySelector('.cross'), scope: v.querySelector('.scope'), hitT: 0,
     });
   });
 }
+// ---- the crown: whoever has the most splats wears it on their name tag ----
+let crownKing = null;
+function updateCrown() {   // king of the hill: you keep the crown until someone PASSES you
+  const top = Math.max(0, ...players.map(p => p.kills));
+  let king = top === 0 ? null : crownKing && players.includes(crownKing) && crownKing.kills === top ? crownKing : players.find(p => p.kills === top);
+  for (const p of players) p.crowned = p === king;
+  humans.forEach((h, i) => { if (views[i] && views[i].killBox) views[i].killBox.classList.toggle('lead', !!h.crowned); });
+  if (king && king !== crownKing && state === 'playing') {   // a new king: tell everyone
+    announce(`👑 ${nameTxt(king)} ${king.name === 'You' ? 'have' : 'has'} the crown!`);
+    humans.forEach((h, i) => {
+      const v = views[i]; if (h !== king || !v || !v.toast) return;
+      v.toast.textContent = '👑 You have the most splats!'; v.toast.classList.remove('show'); void v.toast.offsetWidth; v.toast.classList.add('show');
+    });
+  }
+  crownKing = king;
+}
+const CROWN_TEX = (() => {
+  const t = new THREE.CanvasTexture(makeCanvas(128, 112, (g) => {
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
+    const gr = g.createLinearGradient(0, 18, 0, 96); gr.addColorStop(0, '#fff3a0'); gr.addColorStop(0.45, '#ffd23a'); gr.addColorStop(1, '#d08a0c');
+    g.fillStyle = gr; g.strokeStyle = '#7a4a00'; g.lineWidth = 5; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(16, 92); g.lineTo(10, 34); g.lineTo(38, 58); g.lineTo(64, 16); g.lineTo(90, 58); g.lineTo(118, 34); g.lineTo(112, 92); g.closePath();
+    g.fill(); g.stroke(); g.shadowColor = 'transparent';
+    g.fillStyle = '#d08a0c'; g.fillRect(18, 80, 92, 10);
+    [[10, 32, '#ff4d6d'], [64, 14, '#4dd2ff'], [118, 32, '#ff4d6d']].forEach(([x, y, c]) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.strokeStyle = '#7a4a00'; g.lineWidth = 3; g.stroke(); });
+    [[40, 74, '#3dd56b'], [64, 72, '#ff4d6d'], [88, 74, '#3dd56b']].forEach(([x, y, c]) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); });
+  }));
+  t.encoding = THREE.sRGBEncoding; return t;
+})();
+function makeCrown() {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: CROWN_TEX, transparent: true, depthWrite: false, sizeAttenuation: false }));
+  sp.scale.set(0.08, 0.08 * 112 / 128, 1); sp.position.y = 2.35; sp.renderOrder = 6; sp.visible = false;
+  return sp;
+}
 function updateScoreHUD() {
+  updateCrown();
   const ic = game === 'ctf' ? '🚩 ' : '';
   $('scoreB').textContent = ic + score[0]; $('scoreR').textContent = ic + score[1];
   humans.forEach((h, i) => { if (views[i]) views[i].kills.textContent = h.kills; });
@@ -4535,7 +4577,7 @@ function endMatch() {
   $('teamsList').innerHTML = TEAMS.map((t, ti) => `<div class="teamCol" style="border-top:4px solid ${t.css}">
       <h3 style="color:${t.css}">${t.name} TEAM</h3>
       ${players.filter(p => p.team === ti).sort((a, b) => b.kills - a.kills).map(p =>
-        `<div class="pl ${p.human ? 'me' : ''}"><span>${p.kills === top && top > 0 ? '⭐ ' : ''}${p.name}</span><span>${game === 'ctf' ? '🚩' + p.caps + ' · ' : ''}${p.kills} splat${p.kills === 1 ? '' : 's'}</span></div>`).join('')}
+        `<div class="pl ${p.human ? 'me' : ''}"><span>${p.kills === top && top > 0 ? '👑 ' : ''}${p.name}</span><span>${game === 'ctf' ? '🚩' + p.caps + ' · ' : ''}${p.kills} splat${p.kills === 1 ? '' : 's'}</span></div>`).join('')}
     </div>`).join('');
   setTimeout(() => { if (state === 'over') { $('end').classList.remove('hidden'); hudEl.classList.add('hidden');
     setTimeout(() => counts.forEach(([i, a, b]) => countUp($('ptsTot' + i), a, b)), 450); } }, 1200);
@@ -5305,7 +5347,7 @@ function render() {
     menuCam.aspect = w / h; menuCam.updateProjectionMatrix();
     renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
     renderer.shadowMap.needsUpdate = true;
-    for (const p of players) if (p.tag) p.tag.visible = false;
+    for (const p of players) { if (p.tag) p.tag.visible = false; if (p.crown) p.crown.visible = false; }
     renderer.render(scene, menuCam);
     return;
   }
