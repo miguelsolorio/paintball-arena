@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paintball Arena: 10 New Map Ideas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Trebuchet MS', Arial, sans-serif; color: #fff; background: radial-gradient(circle at 50% 0%, #22305a, #0b1020 70%); min-height: 100vh; }
+  header { text-align: center; padding: 34px 16px 10px; }
+  h1 { margin: 0; font-family: 'Arial Black', Impact, sans-serif; font-size: clamp(30px, 6vw, 56px); letter-spacing: 2px; }
+  h1 .b { color: #2f7bff; } h1 .r { color: #ff3b3b; }
+  header p { margin: 8px 0 0; opacity: .8; font-size: 17px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 22px; padding: 22px; max-width: 1400px; margin: 0 auto; }
+  .card { background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.12); border-radius: 18px; overflow: hidden; transition: transform .15s, border-color .15s; }
+  .card:hover { transform: translateY(-4px); border-color: #ffd84a; }
+  .card svg { display: block; width: 100%; height: auto; }
+  .info { padding: 14px 16px 16px; }
+  .info h2 { margin: 0 0 4px; font-size: 22px; display: flex; align-items: center; gap: 8px; }
+  .num { background: linear-gradient(135deg, #2f7bff, #ff3b3b); border-radius: 8px; padding: 1px 8px; font-size: 15px; }
+  .vibe { margin: 0 0 8px; opacity: .78; font-style: italic; }
+  ul { margin: 0; padding-left: 20px; } li { margin: 3px 0; }
+  footer { text-align: center; padding: 6px 16px 40px; font-size: 18px; opacity: .85; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="b">NEW</span> <span class="r">MAP</span> IDEAS</h1>
+  <p>10 ideas for the next Paintball Arena map. Pick your favorite (or mix two together!)</p>
+</header>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- a little paintball player (color = team) -->
+    <symbol id="pl" viewBox="0 0 30 46">
+      <rect x="9" y="30" width="5" height="15" rx="2" fill="#1b2235"/><rect x="16" y="30" width="5" height="15" rx="2" fill="#1b2235"/>
+      <rect x="7" y="14" width="16" height="18" rx="5" fill="currentColor"/>
+      <rect x="18" y="19" width="12" height="4" rx="2" fill="#2a2f3a"/>
+      <circle cx="15" cy="8" r="7.5" fill="currentColor"/><rect x="10" y="5" width="11" height="5" rx="2.5" fill="#1b2235"/>
+    </symbol>
+    <!-- a paint splat -->
+    <symbol id="splat" viewBox="0 0 40 30">
+      <path fill="currentColor" d="M20 4c4 0 5 4 9 3s6 3 4 6 3 5 0 7-3 6-7 5-5 3-8 1-7 1-8-3-6-3-4-6-1-6 2-7 5-5 4-1 5-6 9-5z"/>
+      <circle cx="36" cy="5" r="2" fill="currentColor"/><circle cx="4" cy="25" r="1.8" fill="currentColor"/><circle cx="37" cy="24" r="1.3" fill="currentColor"/>
+    </symbol>
+    <symbol id="pine" viewBox="0 0 30 50"><rect x="13" y="38" width="4" height="12" fill="#5b4029"/><path d="M15 0 29 40H1z" fill="#1f6b3a"/></symbol>
+    <symbol id="palm" viewBox="0 0 60 80"><path d="M30 80c-2-25 0-45 4-58" stroke="#8a5a2b" stroke-width="5" fill="none"/>
+      <path fill="#2f9b45" d="M34 22c-10-10-26-8-32 0 10-4 20-3 32 0zm0 0c8-12 22-14 26-6-8-3-17-1-26 6zm0 0c-3-12-12-18-20-18 8 4 14 10 20 18zm0 0c6-8 16-12 22-8-8 0-15 3-22 8zm0 0c-10 0-18 6-20 14 6-6 12-10 20-14z"/></symbol>
+  </defs>
+</svg>
+
+<div class="grid">
+
+<!-- 1 DESERT -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="dSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a4a"/><stop offset="1" stop-color="#ffe08a"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#dSky)"/>
+  <circle cx="320" cy="55" r="26" fill="#fff4c2"/>
+  <path d="M0 140 40 95h50l20 45z" fill="#c4683a"/><path d="M250 140l25-35h45l30 35z" fill="#b85e33"/>
+  <path d="M0 150Q100 120 200 145T400 140V240H0z" fill="#e9b765"/>
+  <path d="M0 190Q120 160 250 185T400 175V240H0z" fill="#f2c97a"/>
+  <!-- fort -->
+  <rect x="150" y="105" width="100" height="55" fill="#9a6235"/><rect x="150" y="98" width="12" height="10" fill="#9a6235"/><rect x="174" y="98" width="12" height="10" fill="#9a6235"/><rect x="198" y="98" width="12" height="10" fill="#9a6235"/><rect x="222" y="98" width="12" height="10" fill="#9a6235"/><rect x="238" y="98" width="12" height="10" fill="#9a6235"/>
+  <rect x="188" y="125" width="24" height="35" rx="11" fill="#5a3518"/>
+  <path d="M150 115h100M150 130h100M150 145h100" stroke="#7d4b25" stroke-width="2"/>
+  <!-- cacti -->
+  <g fill="#3f9b4a"><rect x="60" y="150" width="12" height="45" rx="6"/><rect x="48" y="160" width="8" height="20" rx="4"/><rect x="76" y="155" width="8" height="18" rx="4"/><rect x="50" y="174" width="14" height="6" rx="3"/><rect x="70" y="168" width="14" height="6" rx="3"/>
+  <rect x="320" y="160" width="10" height="38" rx="5"/><rect x="332" y="168" width="7" height="16" rx="3.5"/><rect x="326" y="180" width="12" height="5" rx="2.5"/></g>
+  <circle cx="275" cy="200" r="10" fill="none" stroke="#a87b3e" stroke-width="3" stroke-dasharray="4 3"/>
+  <use href="#splat" x="160" y="112" width="26" height="20" color="#2f7bff"/><use href="#splat" x="225" y="132" width="22" height="16" color="#ff3b3b"/>
+  <use href="#pl" x="100" y="165" width="22" height="34" color="#2f7bff"/><use href="#pl" x="285" y="160" width="22" height="34" color="#ff3b3b" transform="translate(592 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">1</span>🏜️ Desert Outpost</h2><p class="vibe">Hot sand, cactus cover and an old wooden fort right in the middle.</p>
+<ul><li>🌪️ Sandstorms roll in now and then, so you can only see up close</li><li>🏰 Whoever holds the fort gets bonus points</li><li>🌵 Hide behind cacti and sand dunes</li></ul></div>
+</div>
+
+<!-- 2 SNOW -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="sSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec8ff"/><stop offset="1" stop-color="#e6f4ff"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#sSky)"/>
+  <path d="M0 130 70 70l60 60 50-40 70 55 60-50 90 60v145H0z" fill="#cfe3f5"/>
+  <path d="M70 70l-14 12 14-3 13 6zM250 145l0 0M310 95l-12 10 12-2 11 4z" fill="#fff"/>
+  <path d="M0 160Q200 130 400 160V240H0z" fill="#fff"/>
+  <ellipse cx="200" cy="200" rx="80" ry="18" fill="#a8e6ff"/><path d="M160 196h30M215 203h25" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  <!-- igloo -->
+  <path d="M40 180a40 40 0 0 1 80 0z" fill="#f4fbff" stroke="#b9d6ea" stroke-width="2"/><path d="M45 165h70M52 152h56M80 140v12M65 152v13M95 152v13M60 165v15M100 165v15" stroke="#b9d6ea" stroke-width="2"/><path d="M70 180a10 12 0 0 1 20 0z" fill="#5a7da0"/>
+  <!-- snow walls -->
+  <rect x="250" y="160" width="70" height="22" rx="8" fill="#f4fbff" stroke="#b9d6ea" stroke-width="2"/><rect x="140" y="150" width="45" height="18" rx="7" fill="#f4fbff" stroke="#b9d6ea" stroke-width="2"/>
+  <use href="#pine" x="335" y="120" width="30" height="50"/><use href="#pine" x="360" y="130" width="24" height="40"/><use href="#pine" x="10" y="125" width="24" height="40"/>
+  <g fill="#fff"><circle cx="40" cy="30" r="2"/><circle cx="120" cy="50" r="1.6"/><circle cx="200" cy="25" r="2"/><circle cx="280" cy="45" r="1.6"/><circle cx="360" cy="20" r="2"/><circle cx="160" cy="80" r="1.4"/></g>
+  <use href="#splat" x="262" y="162" width="22" height="16" color="#ff3b3b"/><use href="#splat" x="60" y="155" width="20" height="15" color="#2f7bff"/>
+  <use href="#pl" x="130" y="168" width="22" height="34" color="#2f7bff"/><use href="#pl" x="270" y="136" width="22" height="34" color="#ff3b3b" transform="translate(562 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">2</span>❄️ Snow Fort</h2><p class="vibe">A snowy valley with igloos, snow walls and pine trees.</p>
+<ul><li>⛸️ A frozen pond in the middle where you slide around</li><li>🏠 Hide inside igloos</li><li>💙 Paint looks extra bright on the white snow</li></ul></div>
+</div>
+
+<!-- 3 ROOFTOPS -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="cSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2b7a"/><stop offset=".6" stop-color="#d9628f"/><stop offset="1" stop-color="#ffb37a"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#cSky)"/>
+  <g fill="#2a2150"><rect x="0" y="70" width="40" height="120"/><rect x="45" y="40" width="35" height="150"/><rect x="85" y="85" width="50" height="110"/><rect x="140" y="30" width="30" height="160"/><rect x="175" y="65" width="55" height="130"/><rect x="235" y="45" width="40" height="150"/><rect x="280" y="80" width="45" height="110"/><rect x="330" y="35" width="35" height="160"/><rect x="368" y="75" width="32" height="120"/></g>
+  <g fill="#ffd56b" opacity=".75"><rect x="52" y="50" width="5" height="6"/><rect x="66" y="66" width="5" height="6"/><rect x="146" y="45" width="5" height="6"/><rect x="157" y="72" width="5" height="6"/><rect x="243" y="58" width="5" height="6"/><rect x="258" y="88" width="5" height="6"/><rect x="338" y="48" width="5" height="6"/><rect x="350" y="80" width="5" height="6"/></g>
+  <!-- rooftops -->
+  <rect x="0" y="160" width="150" height="80" fill="#5c5f6e"/><rect x="0" y="155" width="150" height="8" fill="#7c8091"/>
+  <rect x="190" y="140" width="210" height="100" fill="#4f5263"/><rect x="190" y="135" width="210" height="8" fill="#72768a"/>
+  <path d="M150 158 190 138" stroke="#a0703c" stroke-width="6"/><path d="M150 158 190 138" stroke="#c48c4e" stroke-width="2" stroke-dasharray="4 4"/>
+  <rect x="25" y="135" width="30" height="22" fill="#9aa0b0"/><circle cx="40" cy="146" r="7" fill="#6b7080"/>
+  <rect x="320" y="85" width="34" height="38" rx="4" fill="#9a6a40"/><path d="M318 85h38l-19-14z" fill="#7a5030"/><rect x="324" y="123" width="4" height="14" fill="#555"/><rect x="346" y="123" width="4" height="14" fill="#555"/>
+  <rect x="230" y="100" width="60" height="22" rx="5" fill="#1a1530" stroke="#ff4fd8" stroke-width="2"/><text x="260" y="116" text-anchor="middle" font-family="Arial Black" font-size="12" fill="#ff8ff0">SPLAT!</text>
+  <path d="M0 40 400 15" stroke="#222" stroke-width="2"/>
+  <use href="#splat" x="200" y="150" width="24" height="18" color="#2f7bff"/><use href="#splat" x="90" y="170" width="22" height="16" color="#ff3b3b"/>
+  <use href="#pl" x="70" y="122" width="22" height="34" color="#2f7bff"/><use href="#pl" x="250" y="102" width="22" height="34" color="#ff3b3b" transform="translate(522 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">3</span>🏙️ Rooftop Rumble</h2><p class="vibe">Battle across city rooftops at sunset, high above the streets.</p>
+<ul><li>🪵 Run across plank bridges between buildings</li><li>🧗 Ziplines to swoop from roof to roof</li><li>🪂 Fall off? You bounce back up on a safety net</li></ul></div>
+</div>
+
+<!-- 4 PIRATE COVE -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="pSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fb8ff"/><stop offset="1" stop-color="#bfe8ff"/></linearGradient>
+  <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e88c7"/><stop offset="1" stop-color="#36c4d9"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#pSky)"/>
+  <ellipse cx="80" cy="45" rx="35" ry="10" fill="#fff" opacity=".85"/><ellipse cx="300" cy="35" rx="45" ry="11" fill="#fff" opacity=".85"/>
+  <rect y="120" width="400" height="120" fill="url(#sea)"/>
+  <path d="M0 200Q200 175 400 200V240H0z" fill="#f2d48f"/>
+  <!-- ship blue -->
+  <path d="M20 150h120l-15 30H40z" fill="#7a4a24"/><rect x="76" y="70" width="5" height="80" fill="#5a3518"/>
+  <path d="M81 76q30 14 0 60z" fill="#2f7bff"/><path d="M76 82q-28 12 0 50z" fill="#cfe0ff"/>
+  <!-- ship red -->
+  <path d="M260 145h120l-15 30H275z" fill="#7a4a24"/><rect x="318" y="65" width="5" height="80" fill="#5a3518"/>
+  <path d="M318 71q-30 14 0 60z" fill="#ff3b3b"/><path d="M323 77q28 12 0 50z" fill="#ffd4d4"/>
+  <path d="M30 175h100M270 170h100" stroke="#5a3518" stroke-width="2"/>
+  <use href="#palm" x="160" y="120" width="60" height="85"/>
+  <rect x="210" y="190" width="34" height="22" rx="3" fill="#8a5a2b"/><path d="M210 192a17 10 0 0 1 34 0z" fill="#a8703a"/><rect x="224" y="192" width="6" height="8" fill="#ffd84a"/><circle cx="235" cy="188" r="3" fill="#ffd84a"/>
+  <path d="M10 130q10-4 20 0t20 0M330 125q10-4 20 0t20 0M150 140q10-4 20 0" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/>
+  <use href="#splat" x="290" y="150" width="24" height="16" color="#2f7bff"/><use href="#splat" x="50" y="155" width="24" height="16" color="#ff3b3b"/>
+  <use href="#pl" x="100" y="117" width="22" height="34" color="#2f7bff"/><use href="#pl" x="275" y="112" width="22" height="34" color="#ff3b3b" transform="translate(572 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">4</span>🏴‍☠️ Pirate Cove</h2><p class="vibe">Two pirate ships, a sandy beach and a hidden treasure chest.</p>
+<ul><li>⛵ Each team's base is their own pirate ship</li><li>🪢 Swing on ropes from the ship to the beach</li><li>💰 A treasure chest that drops bonus points</li></ul></div>
+</div>
+
+<!-- 5 CASTLE -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="kSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb6ff"/><stop offset="1" stop-color="#d8eeff"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#kSky)"/>
+  <path d="M0 150Q100 115 200 140T400 130V240H0z" fill="#6cbf5a"/>
+  <!-- castle -->
+  <rect x="110" y="90" width="180" height="80" fill="#a9adb8"/>
+  <g fill="#a9adb8"><rect x="110" y="80" width="14" height="12"/><rect x="134" y="80" width="14" height="12"/><rect x="158" y="80" width="14" height="12"/><rect x="182" y="80" width="14" height="12"/><rect x="206" y="80" width="14" height="12"/><rect x="230" y="80" width="14" height="12"/><rect x="254" y="80" width="14" height="12"/><rect x="276" y="80" width="14" height="12"/></g>
+  <rect x="85" y="60" width="40" height="110" fill="#959aa6"/><path d="M80 60h50l-25-35z" fill="#2f7bff"/><rect x="104" y="12" width="2" height="16" fill="#555"/><path d="M106 12h14l-4 4 4 4h-14z" fill="#2f7bff"/>
+  <rect x="275" y="60" width="40" height="110" fill="#959aa6"/><path d="M270 60h50l-25-35z" fill="#ff3b3b"/><rect x="294" y="12" width="2" height="16" fill="#555"/><path d="M296 12h14l-4 4 4 4h-14z" fill="#ff3b3b"/>
+  <path d="M175 170v-35a25 25 0 0 1 50 0v35z" fill="#3b2a1a"/>
+  <g fill="#3b3f4a"><rect x="100" y="80" width="10" height="16" rx="5"/><rect x="290" y="80" width="10" height="16" rx="5"/><rect x="150" y="110" width="8" height="14" rx="4"/><rect x="240" y="110" width="8" height="14" rx="4"/></g>
+  <path d="M110 105h180M110 125h180M110 145h180" stroke="#8f939e" stroke-width="1.5"/>
+  <path d="M0 185Q200 170 400 185v15Q200 186 0 200z" fill="#3d9be9"/>
+  <path d="M175 170 160 200h80l-15-30z" fill="#8a5a2b"/><path d="M168 185h64" stroke="#5a3518" stroke-width="2"/>
+  <use href="#splat" x="130" y="128" width="24" height="18" color="#ff3b3b"/><use href="#splat" x="250" y="140" width="22" height="16" color="#2f7bff"/>
+  <use href="#pl" x="60" y="200" width="22" height="34" color="#2f7bff"/><use href="#pl" x="288" y="28" width="16" height="25" color="#ff3b3b" transform="translate(592 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">5</span>🏰 Castle Siege</h2><p class="vibe">A huge stone castle with towers, a moat and a drawbridge.</p>
+<ul><li>⚔️ One team defends the castle, the other attacks</li><li>🌉 A drawbridge that opens and closes</li><li>🎯 Tall towers make great sniper spots</li></ul></div>
+</div>
+
+<!-- 6 MOON BASE -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <rect width="400" height="240" fill="#070a1c"/>
+  <g fill="#fff"><circle cx="30" cy="20" r="1.2"/><circle cx="90" cy="60" r="1"/><circle cx="150" cy="25" r="1.4"/><circle cx="210" cy="70" r="1"/><circle cx="260" cy="15" r="1.2"/><circle cx="380" cy="60" r="1.3"/><circle cx="60" cy="100" r="1"/><circle cx="180" cy="110" r="1.1"/><circle cx="350" cy="110" r="1"/><circle cx="120" cy="90" r="0.9"/></g>
+  <circle cx="320" cy="50" r="28" fill="#2f7bff"/><path d="M302 40q10-8 18 2t14-4q8 14-4 22-10 2-14-6-8 6-14-2z" fill="#3fbf5a"/><circle cx="320" cy="50" r="28" fill="none" stroke="#9fd0ff" stroke-width="2" opacity=".6"/>
+  <path d="M0 150Q120 130 220 150T400 140V240H0z" fill="#8f939e"/>
+  <path d="M0 185Q150 170 400 190V240H0z" fill="#a7abb5"/>
+  <g fill="#7a7e89"><ellipse cx="80" cy="200" rx="30" ry="8"/><ellipse cx="300" cy="210" rx="40" ry="9"/><ellipse cx="190" cy="165" rx="18" ry="5"/><ellipse cx="360" cy="165" rx="14" ry="4"/></g>
+  <path d="M120 160a40 40 0 0 1 80 0z" fill="#bfe6ff" opacity=".55" stroke="#e8f6ff" stroke-width="2"/><rect x="118" y="158" width="84" height="6" fill="#d0d4dc"/>
+  <path d="M230 165a28 28 0 0 1 56 0z" fill="#bfe6ff" opacity=".55" stroke="#e8f6ff" stroke-width="2"/><rect x="228" y="163" width="60" height="5" fill="#d0d4dc"/>
+  <rect x="200" y="152" width="32" height="8" fill="#c7cbd3"/>
+  <rect x="45" y="105" width="4" height="55" fill="#c7cbd3"/><path d="M33 105a14 8 0 0 0 28 0z" fill="#e0e3e9"/><circle cx="47" cy="98" r="3" fill="#ff3b3b"/>
+  <use href="#splat" x="150" y="140" width="22" height="16" color="#ff3b3b"/><use href="#splat" x="245" y="148" width="18" height="13" color="#2f7bff"/>
+  <use href="#pl" x="95" y="120" width="22" height="34" color="#2f7bff"/><use href="#pl" x="300" y="160" width="22" height="34" color="#ff3b3b" transform="translate(622 0) scale(-1 1)"/>
+  <path d="M106 158q2 8 0 14M104 160q-4 6-2 12" stroke="#fff" stroke-width="1.5" fill="none" opacity=".5"/>
+</svg>
+<div class="info"><h2><span class="num">6</span>🚀 Moon Base</h2><p class="vibe">Fight on the moon, with the Earth floating in the sky.</p>
+<ul><li>🦘 Low gravity: jump super high and float down slowly</li><li>🕳️ Craters to duck into for cover</li><li>🔵 Glass domes and tunnels to sneak through</li></ul></div>
+</div>
+
+<!-- 7 JUNKYARD -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="jSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa6b5"/><stop offset="1" stop-color="#dfe4ea"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#jSky)"/>
+  <!-- crane -->
+  <rect x="300" y="30" width="8" height="140" fill="#f2b632"/><rect x="200" y="30" width="160" height="7" fill="#f2b632"/><path d="M300 30v-12l12 12" stroke="#f2b632" stroke-width="3" fill="none"/>
+  <path d="M230 37v50" stroke="#333" stroke-width="2"/><rect x="215" y="87" width="30" height="16" fill="#2fa36b"/>
+  <path d="M0 165h400v75H0z" fill="#8a7458"/>
+  <!-- containers -->
+  <g><rect x="20" y="120" width="90" height="45" fill="#d0473b"/><rect x="40" y="80" width="90" height="40" fill="#2f7bff"/><rect x="140" y="125" width="80" height="40" fill="#2fa36b"/><rect x="250" y="120" width="70" height="45" fill="#f08a2b"/></g>
+  <g stroke="rgba(0,0,0,.18)" stroke-width="2"><path d="M30 122v41M42 122v41M54 122v41M66 122v41M78 122v41M90 122v41M102 122v41"/><path d="M50 82v36M62 82v36M74 82v36M86 82v36M98 82v36M110 82v36M122 82v36"/><path d="M150 127v36M162 127v36M174 127v36M186 127v36M198 127v36M210 127v36"/><path d="M260 122v41M272 122v41M284 122v41M296 122v41M308 122v41"/></g>
+  <!-- tires -->
+  <g fill="#222"><circle cx="350" cy="195" r="13"/><circle cx="350" cy="170" r="13"/><circle cx="378" cy="195" r="13"/></g><g fill="#555"><circle cx="350" cy="195" r="5"/><circle cx="350" cy="170" r="5"/><circle cx="378" cy="195" r="5"/></g>
+  <!-- old car -->
+  <path d="M150 200h80l-8-18h-50l-14 6h-8z" fill="#7aa6c9"/><path d="M175 184h40l5 12h-48z" fill="#cfe7ff"/><circle cx="168" cy="202" r="8" fill="#222"/><circle cx="218" cy="202" r="8" fill="#222"/>
+  <use href="#splat" x="60" y="130" width="24" height="18" color="#2f7bff"/><use href="#splat" x="270" y="128" width="22" height="16" color="#ff3b3b"/><use href="#splat" x="170" y="132" width="20" height="14" color="#ff3b3b"/>
+  <use href="#pl" x="70" y="46" width="22" height="34" color="#2f7bff"/><use href="#pl" x="250" y="185" width="22" height="34" color="#ff3b3b" transform="translate(522 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">7</span>🏗️ Junkyard Maze</h2><p class="vibe">A maze of stacked shipping containers, tire piles and old cars.</p>
+<ul><li>📦 Climb on top of the containers or sneak between them</li><li>🏗️ A giant crane slowly swings a container around</li><li>🚗 Hide inside old cars</li></ul></div>
+</div>
+
+<!-- 8 VOLCANO -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="vSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a1e3a"/><stop offset=".7" stop-color="#e2553a"/><stop offset="1" stop-color="#ffb04a"/></linearGradient>
+  <linearGradient id="lava" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffcf3a"/><stop offset=".5" stop-color="#ff6a1a"/><stop offset="1" stop-color="#ffcf3a"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#vSky)"/>
+  <path d="M120 150 185 45h30l65 105z" fill="#4a3530"/><path d="M185 45h30l-6 12h-18z" fill="#ff7a1a"/><path d="M200 50q-6 30 4 55-14-25-4-55z" fill="#ff8a2a"/>
+  <g fill="#6b5a55" opacity=".8"><circle cx="190" cy="25" r="10"/><circle cx="210" cy="15" r="13"/><circle cx="230" cy="28" r="9"/></g>
+  <path d="M0 150Q200 135 400 150V240H0z" fill="#3a2b28"/>
+  <path d="M0 200q60-14 120-4t110 6 170-8v18q-90 10-170 6t-110-6-120 6z" fill="url(#lava)"/>
+  <rect x="150" y="190" width="40" height="10" rx="3" fill="#77665f"/><rect x="290" y="188" width="38" height="10" rx="3" fill="#77665f"/>
+  <g fill="#5a4a45"><path d="M30 175l15-20 18 20z"/><path d="M330 170l12-16 16 16z"/><path d="M240 180l10-12 12 12z"/></g>
+  <use href="#palm" x="60" y="105" width="45" height="65"/>
+  <use href="#splat" x="40" y="160" width="20" height="14" color="#2f7bff"/><use href="#splat" x="250" y="165" width="20" height="14" color="#ff3b3b"/>
+  <use href="#pl" x="110" y="150" width="22" height="34" color="#2f7bff"/><use href="#pl" x="300" y="148" width="22" height="34" color="#ff3b3b" transform="translate(622 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">8</span>🌋 Volcano Island</h2><p class="vibe">A rocky island with a smoking volcano and glowing lava rivers.</p>
+<ul><li>🔥 Lava rivers you have to cross on stone bridges</li><li>💥 The volcano rumbles and shakes the ground every minute</li><li>🌴 Palm trees and big rocks for cover</li></ul></div>
+</div>
+
+<!-- 9 CANDY -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <defs><linearGradient id="cdSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9ad5"/><stop offset="1" stop-color="#ffe2f3"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#cdSky)"/>
+  <g fill="#fff" opacity=".9"><circle cx="70" cy="45" r="16"/><circle cx="90" cy="38" r="20"/><circle cx="112" cy="46" r="15"/><circle cx="290" cy="35" r="14"/><circle cx="308" cy="28" r="18"/><circle cx="328" cy="36" r="13"/></g>
+  <path d="M0 150Q200 125 400 150V240H0z" fill="#9be38a"/>
+  <path d="M0 195q100-15 200 0t200-5v25q-100 12-200 0T0 215z" fill="#7a4428"/><path d="M40 200q20-4 40 0M220 202q20-4 40 0" stroke="#a0603a" stroke-width="3" fill="none"/>
+  <!-- lollipops -->
+  <rect x="58" y="100" width="5" height="60" fill="#fff"/><circle cx="60" cy="95" r="22" fill="#ff4f9a"/><path d="M60 95m-16 0a16 16 0 0 1 32 0 12 12 0 0 1-24 0 8 8 0 0 1 16 0" stroke="#fff" stroke-width="4" fill="none"/>
+  <rect x="338" y="110" width="5" height="50" fill="#fff"/><circle cx="340" cy="105" r="18" fill="#5ac8ff"/><path d="M340 105m-12 0a12 12 0 0 1 24 0 8 8 0 0 1-16 0" stroke="#fff" stroke-width="3.5" fill="none"/>
+  <!-- candy cane -->
+  <path d="M200 160V95a16 16 0 0 1 32 0" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M200 160V95a16 16 0 0 1 32 0" stroke="#ff3b3b" stroke-width="10" fill="none" stroke-dasharray="7 7" stroke-linecap="butt"/>
+  <!-- gumdrops -->
+  <path d="M120 165a14 16 0 0 1 28 0z" fill="#ffd84a"/><path d="M150 168a12 14 0 0 1 24 0z" fill="#8a5aff"/><path d="M270 160a14 16 0 0 1 28 0z" fill="#3fd87a"/>
+  <use href="#splat" x="120" y="150" width="18" height="13" color="#2f7bff"/><use href="#splat" x="205" y="120" width="18" height="13" color="#2f7bff"/>
+  <use href="#pl" x="90" y="128" width="22" height="34" color="#2f7bff"/><use href="#pl" x="300" y="126" width="22" height="34" color="#ff3b3b" transform="translate(622 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">9</span>🍭 Candy Land</h2><p class="vibe">A sweet world of giant lollipops, candy canes and gumdrops.</p>
+<ul><li>🍫 A chocolate river that slows you down</li><li>🟣 Bouncy gumdrops that launch you into the air</li><li>🍬 Paint splats look like sprinkles</li></ul></div>
+</div>
+
+<!-- 10 TOY ROOM -->
+<div class="card">
+<svg viewBox="0 0 400 240">
+  <rect width="400" height="150" fill="#ffe9b8"/>
+  <g fill="#ffd98a"><rect x="0" width="22" height="150"/><rect x="44" width="22" height="150"/><rect x="88" width="22" height="150"/><rect x="132" width="22" height="150"/><rect x="176" width="22" height="150"/><rect x="220" width="22" height="150"/><rect x="264" width="22" height="150"/><rect x="308" width="22" height="150"/><rect x="352" width="22" height="150"/></g>
+  <rect x="40" y="25" width="70" height="50" fill="#bfe6ff" stroke="#fff" stroke-width="6"/><path d="M75 25v50M40 50h70" stroke="#fff" stroke-width="4"/>
+  <rect y="145" width="400" height="95" fill="#c98a4f"/><path d="M0 170h400M0 200h400M0 230h400M60 145v25M180 145v25M300 145v25M120 170v30M240 170v30M360 170v30M30 200v30M150 200v30M270 200v30" stroke="#a96d38" stroke-width="2"/>
+  <!-- bed -->
+  <rect x="280" y="90" width="120" height="65" rx="6" fill="#6b8cff"/><rect x="280" y="80" width="120" height="16" rx="6" fill="#fff"/><rect x="270" y="60" width="12" height="100" rx="3" fill="#8a5a2b"/>
+  <!-- blocks -->
+  <g><rect x="60" y="130" width="60" height="35" fill="#ff3b3b"/><rect x="66" y="123" width="12" height="7" fill="#ff3b3b"/><rect x="84" y="123" width="12" height="7" fill="#ff3b3b"/><rect x="102" y="123" width="12" height="7" fill="#ff3b3b"/>
+  <rect x="75" y="95" width="45" height="28" fill="#ffd84a"/><rect x="81" y="88" width="10" height="7" fill="#ffd84a"/><rect x="99" y="88" width="10" height="7" fill="#ffd84a"/>
+  <rect x="140" y="140" width="40" height="25" fill="#3fbf5a"/><rect x="146" y="133" width="10" height="7" fill="#3fbf5a"/><rect x="164" y="133" width="10" height="7" fill="#3fbf5a"/></g>
+  <!-- toy car -->
+  <rect x="195" y="170" width="70" height="24" rx="8" fill="#2f7bff"/><path d="M210 170l10-14h26l10 14z" fill="#cfe7ff"/><circle cx="212" cy="196" r="9" fill="#222"/><circle cx="250" cy="196" r="9" fill="#222"/>
+  <!-- teddy -->
+  <circle cx="20" cy="150" r="18" fill="#b5793f"/><circle cx="20" cy="122" r="14" fill="#b5793f"/><circle cx="9" cy="110" r="5" fill="#b5793f"/><circle cx="31" cy="110" r="5" fill="#b5793f"/><circle cx="15" cy="120" r="1.6" fill="#222"/><circle cx="25" cy="120" r="1.6" fill="#222"/>
+  <use href="#splat" x="70" y="138" width="22" height="16" color="#2f7bff"/><use href="#splat" x="200" y="174" width="20" height="14" color="#ff3b3b"/>
+  <use href="#pl" x="92" y="68" width="14" height="22" color="#2f7bff"/><use href="#pl" x="160" y="190" width="14" height="22" color="#ff3b3b" transform="translate(334 0) scale(-1 1)"/>
+</svg>
+<div class="info"><h2><span class="num">10</span>🧸 Tiny Toy Room</h2><p class="vibe">You're shrunk down to toy size in a giant kid's bedroom!</p>
+<ul><li>🧱 Climb huge building blocks like towers</li><li>🚙 A giant toy car that drives across the floor</li><li>🛏️ Sneak through the dark tunnel under the bed</li></ul></div>
+</div>
+
+</div>
+<footer>Tell me the number you like best and I'll build it! 🎨</footer>
+</body>
+</html>
