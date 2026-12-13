@@ -35,6 +35,72 @@
   .ofBtn .ch { opacity: .7; font-size: 14px; white-space: nowrap; }
   #outfits { overflow-y: auto; }
   #menu { overflow-y: auto; justify-content: safe center; }   /* scrolls if the window is short */
+  /* ===== game lobby menu ===== */
+  #menu.lobby { display: grid; grid-template-columns: minmax(250px, 310px) 1fr minmax(250px, 320px); grid-template-rows: auto 1fr auto;
+    grid-template-areas: "top top top" "left hero right" "bottom bottom bottom"; gap: 14px 18px; align-items: start; justify-content: stretch; padding: 16px 22px;
+    background: radial-gradient(ellipse at 50% 55%, rgba(8,12,28,.05), rgba(5,8,20,.75)); }
+  .lbTop { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .lbTitle { font-size: clamp(30px, 4.4vw, 52px); margin: 0; transform: rotate(-3deg); }
+  .lbTitle small { letter-spacing: .4em; margin-top: 4px; }
+  .lbMe { display: flex; align-items: center; gap: 10px; }
+  .lbName { display: flex; align-items: center; gap: 8px; background: rgba(10,14,28,.65); border: 2px solid rgba(255,255,255,.18); border-radius: 14px; padding: 4px 6px 4px 12px; }
+  .lbName #nameInput { width: 190px; background: transparent; border: none; padding: 8px 6px; }
+  .lbMe .pts { flex: none; }
+  .lbLeft, .lbRight { display: flex; flex-direction: column; gap: 9px; background: rgba(10,14,28,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 2px solid rgba(255,255,255,.14); border-radius: 20px; padding: 14px; }
+  .lbLeft { grid-area: left; } .lbRight { grid-area: right; }
+  .lbHead { font-family: 'Arial Black', Impact; font-size: 13px; letter-spacing: 2px; opacity: .65; margin: 2px 2px 0; }
+  .modeCards { flex-direction: column; flex: none; }
+  .modeCards button { display: grid; grid-template-columns: 48px 1fr; grid-template-rows: auto auto; align-items: center; text-align: left; padding: 10px 12px; border: 2px solid transparent; }
+  .modeCards button i { grid-row: span 2; font-style: normal; font-size: 34px; }
+  .modeCards button b { font-size: 18px; } .modeCards button small { opacity: .75; font-size: 13px; font-weight: 600; }
+  .modeCards button.on, .mapCards button.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,216,74,.7), 0 6px 18px rgba(0,0,0,.4); }
+  .lbLeft .rules { margin: 0; font-size: 13px; }
+  .chips { display: flex; align-items: center; gap: 10px; }
+  .chips > span { width: 46px; font-size: 12px; font-weight: 800; opacity: .7; text-transform: uppercase; }
+  .chips .seg button { padding: 8px 6px; font-size: 14px; }
+  .lbHero { grid-area: hero; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; gap: 4vw; pointer-events: none; min-height: 0; }
+  .heroOne { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+  .heroOne img { border-radius: 22px; border: 3px solid rgba(255,255,255,.18); box-shadow: 0 0 40px rgba(47,123,255,.35); height: min(46vh, 430px); max-width: 30vw; object-fit: contain; filter: drop-shadow(0 18px 24px rgba(0,0,0,.55)); animation: heroBob 3.2s ease-in-out infinite; position: relative; z-index: 1; }
+  .heroOne:nth-child(2) img { animation-delay: -1.6s; }
+  @keyframes heroBob { 50% { transform: translateY(-10px) rotate(1.5deg); } }
+  .pedestal { width: min(220px, 22vw); height: 34px; margin-top: -26px; border-radius: 50%; background: radial-gradient(ellipse, rgba(47,123,255,.95), rgba(47,123,255,.25) 55%, transparent 72%); box-shadow: 0 0 40px rgba(47,123,255,.7); }
+  .pedestal.red { background: radial-gradient(ellipse, rgba(255,59,59,.95), rgba(255,59,59,.25) 55%, transparent 72%); box-shadow: 0 0 40px rgba(255,59,59,.7); }
+  .heroTag { font-family: 'Arial Black', Impact; font-size: 20px; padding: 5px 16px; border-radius: 12px; background: rgba(8,12,22,.75); border: 3px solid #2f7bff; margin-bottom: 6px; white-space: nowrap; }
+  .heroTag.p2 { border-color: #ff3b3b; }
+  .tile { display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 12px 8px 8px; border: 2px solid rgba(255,255,255,.12); }
+  .tile img { width: 46px; height: 60px; object-fit: contain; border-radius: 8px; background: #1b2232; flex: none; }
+  .tile .tl { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .tile .tl .nm { font-size: 13px; opacity: .75; font-weight: 600; }
+  .tile .ch { font-size: 22px; opacity: .6; }
+  .tile.small { padding: 11px 12px; margin-top: auto; }
+  .tile.gunBtn .minis { display: flex; gap: 4px; }
+  .lbRight .netBtns { flex-direction: column; } .lbRight .netBtns button { padding: 12px; }
+  .lbRight .netStatus { margin: 0; font-size: 13px; }
+  .lbBottom { grid-area: bottom; display: flex; align-items: flex-end; gap: 18px; }
+  .lbMaps { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .mapCards button { position: relative; height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 2px solid rgba(255,255,255,.2); text-shadow: 0 2px 4px rgba(0,0,0,.6); }
+  .mapCards button i { font-style: normal; font-size: 30px; } .mapCards button b { font-size: 15px; }
+  .m-arena { background: linear-gradient(160deg, #5fb3ff, #3f8f3a) !important; } .m-forest { background: linear-gradient(160deg, #2f6b3a, #16351f) !important; }
+  .m-jungle { background: linear-gradient(160deg, #6f9a52, #4a5a3a) !important; } .m-junk { background: linear-gradient(160deg, #e0892f, #5b5048) !important; }
+  .mapCards button:not(.on) { filter: saturate(.6) brightness(.8); }
+  .lbPlay { width: 320px; display: flex; flex-direction: column; gap: 8px; }
+  .playersSeg button { padding: 9px; font-size: 15px; }
+  .playBtn { margin: 0; padding: 22px 10px; font-size: 34px; border-radius: 18px; animation: playPulse 1.8s ease-in-out infinite; }
+  @keyframes playPulse { 50% { box-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 34px rgba(255,216,74,.55); transform: scale(1.03); } }
+  .playBtn.locked { animation: none; font-size: 17px; }
+  .hint1 { position: fixed; z-index: 30; background: #ffd84a; color: #1a1300; font-weight: 900; padding: 8px 14px; border-radius: 12px; box-shadow: 0 6px 16px rgba(0,0,0,.45); animation: hintBob 1s ease-in-out infinite; pointer-events: none; white-space: nowrap; }
+  @keyframes hintBob { 50% { transform: translateY(-6px); } }
+  #setBox { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5,8,16,.7); backdrop-filter: blur(4px); }
+  #setBox.hidden { display: none; }
+  .setCard { width: min(640px, 94vw); display: flex; flex-direction: column; gap: 12px; }
+  .setCard .chips > span { width: 90px; }
+  @media (max-width: 900px) {
+    #menu.lobby { display: flex; flex-direction: column; align-items: stretch; overflow-y: auto; }
+    .lbHero { order: -1; height: 240px; flex: none; } .heroOne img { height: 200px; }
+    .lbBottom { flex-direction: column; align-items: stretch; } .lbPlay { width: auto; }
+    .lbTop { flex-wrap: wrap; }
+  }
   /* boss fight */
   #bossBar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: min(640px, 80vw); text-align: center; z-index: 3; }
   #bossBar .bn { font-family: 'Arial Black', Impact; font-size: 22px; letter-spacing: 2px; color: #ff6b6b; text-shadow: 0 3px 0 rgba(0,0,0,.6); margin-bottom: 4px; }
@@ -320,37 +386,60 @@
 <div id="countdown" class="hidden"></div>
 <div id="banner"></div>
 
-<div id="menu" class="screen">
-  <h1 class="title"><span class="b">PAINT</span><span class="r">BALL</span><small>ARENA</small></h1>
-  <div class="panel">
-    <div class="row"><label>Points</label><div class="pts" id="ptsBox"></div></div>
-    <div class="row" id="rowGame"><label>Game</label>
-      <div class="seg" data-key="game"><button data-v="manhunt" class="on">🎯 Manhunt</button><button data-v="ctf">🚩 Capture the Flag</button><button data-v="boss">🤖 Boss Fight</button></div></div>
+<div id="menu" class="screen lobby">
+  <div class="lbTop">
+    <h1 class="title lbTitle"><span class="b">PAINT</span><span class="r">BALL</span><small>ARENA</small></h1>
+    <div class="lbMe">
+      <div class="lbName" id="rowName"><span>👤</span><input id="nameInput" maxlength="14" placeholder="Pick a username!" autocomplete="off" spellcheck="false"></div>
+      <div class="pts" id="ptsBox"></div>
+    </div>
+  </div>
+  <div class="lbLeft">
+    <div class="lbHead">1 · PICK A MODE</div>
+    <div class="seg modeCards" data-key="game" id="rowGame">
+      <button data-v="manhunt" class="on"><i>🎯</i><b>Manhunt</b><small>Most splats wins</small></button>
+      <button data-v="ctf"><i>🚩</i><b>Capture the Flag</b><small>Steal their flag</small></button>
+      <button data-v="boss"><i>🤖</i><b>Boss Fight</b><small>Beat MEGA BOT</small></button>
+    </div>
     <div class="rules" id="rules"></div>
-    <div class="row" id="rowMap"><label>Map</label>
-      <div class="seg" data-key="map"><button data-v="arena" class="on">🏟️ Arena</button><button data-v="forest">🌲 Forest</button><button data-v="jungle">🗿 Jungle Ruins</button><button data-v="junkyard">🏗️ Junkyard</button></div></div>
-    <div class="row" id="rowName"><label>Username</label>
-      <input id="nameInput" maxlength="14" placeholder="Make one up (not your real name!)" autocomplete="off" spellcheck="false"></div>
-    <div class="row"><label>Outfit</label>
-      <div class="seg"><button class="ofBtn" id="ofBtn0"><img alt=""><span class="nm"></span><span class="ch">Change ▸</span></button>
-        <button class="ofBtn" id="ofBtn1"><img alt=""><span class="nm"></span><span class="ch">Change ▸</span></button></div></div>
-    <div class="row"><label>Loadout</label>
-      <div class="seg"><button class="ofBtn gunBtn" id="gunBtn0"><span class="minis"></span><span class="ch">Shop ▸</span></button>
-        <button class="ofBtn gunBtn" id="gunBtn1"><span class="minis"></span><span class="ch">Shop ▸</span></button></div></div>
-    <div class="row" id="rowPlayers"><label>Players</label>
-      <div class="seg" data-key="mode"><button data-v="solo" class="on">Solo vs Bots</button><button data-v="duo">2 Players</button></div></div>
-    <div class="row" id="rowTeams"><label>Teams</label>
-      <div class="seg" data-key="size"><button data-v="1">1 v 1</button><button data-v="3" class="on">3 v 3</button><button data-v="5">5 v 5</button></div></div>
-    <div class="row" id="rowTime"><label>Time</label>
-      <div class="seg" data-key="minutes"><button data-v="1">1 min</button><button data-v="2" class="on">2 min</button><button data-v="3">3 min</button></div></div>
-    <div class="row"><label>Look speed</label>
-      <div class="seg" data-key="look"><button data-v="1">Slow</button><button data-v="2" class="on">Normal</button><button data-v="3">Fast</button></div></div>
-    <div class="row" id="rowOnline"><label>Online</label>
-      <div class="netBtns"><button id="hostBtn">🌐 Host a game</button><button id="joinBtn">🔗 Join a friend</button></div></div>
+    <div class="chips" id="rowTeams"><span>Teams</span><div class="seg" data-key="size"><button data-v="1">1v1</button><button data-v="3" class="on">3v3</button><button data-v="5">5v5</button></div></div>
+    <div class="chips" id="rowTime"><span>Time</span><div class="seg" data-key="minutes"><button data-v="1">1 min</button><button data-v="2" class="on">2 min</button><button data-v="3">3 min</button></div></div>
+  </div>
+  <div class="lbHero" id="lbHero">
+    <div class="heroOne"><div class="heroTag" id="heroTag0"></div><img id="heroImg0" alt=""><div class="pedestal"></div></div>
+    <div class="heroOne" id="heroP2"><div class="heroTag p2" id="heroTag1">P2</div><img id="heroImg1" alt=""><div class="pedestal red"></div></div>
+  </div>
+  <div class="lbRight">
+    <div class="lbHead">YOUR STUFF</div>
+    <button class="tile" id="ofBtn0"><img alt=""><span class="tl"><b>👕 Outfit</b><span class="nm"></span></span><span class="ch">▸</span></button>
+    <button class="tile" id="ofBtn1"><img alt=""><span class="tl"><b>👕 P2 Outfit</b><span class="nm"></span></span><span class="ch">▸</span></button>
+    <button class="tile gunBtn" id="gunBtn0"><span class="tl"><b>🛒 Shop &amp; Loadout</b><span class="minis"></span></span><span class="ch">▸</span></button>
+    <button class="tile gunBtn" id="gunBtn1"><span class="tl"><b>🛒 P2 Loadout</b><span class="minis"></span></span><span class="ch">▸</span></button>
+    <div class="lbHead">PLAY WITH FRIENDS</div>
+    <div class="netBtns" id="rowOnline"><button id="hostBtn">🌐 Host a game</button><button id="joinBtn">🔗 Join a friend</button></div>
     <div class="netStatus hidden" id="netStatus"></div>
+    <button class="tile small" id="setBtn"><span class="tl"><b>⚙️ Settings &amp; Controls</b></span><span class="ch">▸</span></button>
+  </div>
+  <div class="lbBottom">
+    <div class="lbMaps" id="rowMap"><div class="lbHead">2 · PICK A MAP</div>
+      <div class="seg mapCards" data-key="map">
+        <button data-v="arena" class="on m-arena"><i>🏟️</i><b>Arena</b></button><button data-v="forest" class="m-forest"><i>🌲</i><b>Forest</b></button>
+        <button data-v="jungle" class="m-jungle"><i>🗿</i><b>Jungle Ruins</b></button><button data-v="junkyard" class="m-junk"><i>🏗️</i><b>Junkyard</b></button>
+      </div></div>
+    <div class="lbPlay">
+      <div class="seg playersSeg" data-key="mode" id="rowPlayers"><button data-v="solo" class="on">🙋 Solo</button><button data-v="duo">👯 2 Players</button></div>
+      <button class="big playBtn" id="startBtn">START!</button>
+    </div>
+  </div>
+  <div class="hint1 hidden" id="lbHint"></div>
+</div>
+
+<div id="setBox" class="hidden">
+  <div class="adminCard setCard">
+    <h2>⚙️ Settings &amp; Controls</h2>
+    <div class="chips"><span>Look speed</span><div class="seg" data-key="look"><button data-v="1">Slow</button><button data-v="2" class="on">Normal</button><button data-v="3">Fast</button></div></div>
     <div class="controls" id="controls"></div>
-    <button class="big" id="startBtn">START!</button>
-    <button class="adminBtn" id="adminBtn">🔑 Admin Code</button>
+    <div class="adminRow"><button class="adminBtn" id="adminBtn">🔑 Admin Code</button><button id="setDone" class="ok">Done</button></div>
   </div>
 </div>
 
@@ -5043,7 +5132,7 @@ function renderControls() {
   const k = s => s.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   const bossMode = settings.game === 'boss', lock = bossLockLeft();
   ['rowMap', 'rowPlayers', 'rowTeams', 'rowTime'].forEach(id => $(id).style.display = bossMode ? 'none' : '');
-  $('startBtn').textContent = bossMode ? (lock > 0 ? `🔒 BOSS RETURNS IN ${fmtLeft(lock).toUpperCase()}` : '⚔️ FIGHT THE BOSS!') : 'START!';
+  $('startBtn').textContent = bossMode ? (lock > 0 ? `🔒 BOSS RETURNS IN ${fmtLeft(lock).toUpperCase()}` : '⚔️ FIGHT!') : '▶ PLAY';
   $('startBtn').classList.toggle('locked', bossMode && lock > 0);
   $('rules').innerHTML = bossMode
     ? `<b>🤖 Boss Fight:</b> take down <b>MEGA BOT</b>, a giant paint robot with <b>2,000 HP</b>. Every paintball = 1 hit, grenades hit harder. Hit the <b>glowing red core</b> in its chest for <b>3× damage</b>! It shoots paint waves, throws bombs, calls in backup and STOMPS (roll or slide over the shockwave!). You get <b>3 lives</b> with <b>100 health</b> each (you heal if you stay out of trouble). Win = <b>👑 admin for 5 hours</b>. Only <b>once a week</b>. ${isAdmin(armory(0)) ? '<br>👑 You have admin: fight as much as you want!' : lock > 0 ? `<br>🔒 Next fight in <b>${fmtLeft(lock)}</b>.` : '<br>✅ Ready to fight!'}`
@@ -5068,7 +5157,32 @@ function refreshOutfitButtons() {
     b.querySelector('.nm').textContent = (duo ? (i ? 'P2: ' : 'P1: ') : '') + OUTFIT_NAMES[id];
   });
   $('ofBtn1').style.display = duo ? '' : 'none';
+  // the big characters in the middle of the lobby
+  $('heroImg0').src = outfitPicture(settings.outfit, 0); $('heroImg1').src = outfitPicture(settings.outfit2, 1);
+  $('heroP2').style.display = duo ? '' : 'none';
+  let nk = ''; try { nk = cleanNick(myNick); } catch (e) {}   // (username box loads a bit later)
+  $('heroTag0').textContent = nk || (duo ? 'P1' : 'You');
 }
+// lobby: settings popup + first-time hints
+$('setBtn').onclick = () => { initAudio(); sfx.beep(false); $('setBox').classList.remove('hidden'); };
+$('setDone').onclick = () => { sfx.beep(true); $('setBox').classList.add('hidden'); };
+$('setBox').addEventListener('click', e => { if (e.target.id === 'setBox') $('setBox').classList.add('hidden'); });
+const LOBBY_HINTS = [['ofBtn0', '👈 Change your look here!'], ['gunBtn0', '👈 Buy guns + snacks here!'], ['startBtn', '👇 Ready? Press PLAY!']];
+let hintStep = (() => { try { return +localStorage.getItem('paintballHints') || 0; } catch (e) { return 0; } })();
+function showHint() {
+  const el = $('lbHint');
+  if (hintStep >= LOBBY_HINTS.length || $('menu').classList.contains('hidden')) { el.classList.add('hidden'); return; }
+  const [id, text] = LOBBY_HINTS[hintStep], r = $(id).getBoundingClientRect();
+  el.textContent = text; el.classList.remove('hidden');
+  if (id === 'startBtn') { el.style.left = (r.left + r.width / 2 - el.offsetWidth / 2) + 'px'; el.style.top = (r.top - el.offsetHeight - 14) + 'px'; }
+  else { el.style.left = Math.max(8, r.left - el.offsetWidth - 14) + 'px'; el.style.top = (r.top + r.height / 2 - el.offsetHeight / 2) + 'px'; }
+}
+document.addEventListener('click', () => {
+  if (hintStep >= LOBBY_HINTS.length || $('lbHint').classList.contains('hidden')) return;
+  hintStep++; try { localStorage.setItem('paintballHints', hintStep); } catch (e) {} setTimeout(showHint, 50);
+}, true);
+addEventListener('resize', () => setTimeout(showHint, 0));
+setTimeout(showHint, 800);
 function renderOutfitGrid() {
   $('ofTabs').style.display = settings.mode === 'duo' ? '' : 'none';
   $('ofTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.p === ofPlayer));
@@ -5539,7 +5653,7 @@ function netMenuUI() {
   $('rowGame').style.display = $('rules').style.display = guest ? 'none' : '';
   if (settings.game === 'boss') { settings.game = 'manhunt'; document.querySelectorAll('[data-key="game"] button').forEach(b => b.classList.toggle('on', b.dataset.v === 'manhunt')); renderControls(); return; }
   ['rowMap', 'rowTeams', 'rowTime'].forEach(id => $(id).style.display = guest ? 'none' : '');
-  $('startBtn').textContent = guest ? (linked ? '⏳ WAITING FOR HOST…' : '🔗 CONNECTING…') : linked ? 'START ONLINE!' : 'START!';
+  $('startBtn').textContent = guest ? (linked ? '⏳ WAITING FOR HOST…' : '🔗 CONNECTING…') : linked ? '▶ PLAY ONLINE' : '▶ PLAY';
   $('startBtn').classList.toggle('locked', guest);
 }
 function openNetBox(kind) {
@@ -5572,6 +5686,7 @@ function nickTyped(e) {
   $('nameInput').title = bad ? "That name isn't allowed. Pick a different one!" : '';
   if (bad && e.target.id === 'netNick') netMsg("🙅 Pick a different nickname, that one isn't allowed.", 'bad');
   clearTimeout(net.nickT); net.nickT = setTimeout(sendHello, 300);   // tell the host your new name
+  refreshOutfitButtons();
 }
 for (const id of ['netNick', 'nameInput']) {
   $(id).addEventListener('input', nickTyped);
