@@ -61,7 +61,7 @@
   .chips .seg button { padding: 8px 6px; font-size: 14px; }
   .lbHero { grid-area: hero; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; gap: 4vw; pointer-events: none; min-height: 0; }
   .heroOne { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-  .heroOne img { border-radius: 22px; border: 3px solid rgba(255,255,255,.18); box-shadow: 0 0 40px rgba(47,123,255,.35); height: min(46vh, 430px); max-width: 30vw; object-fit: contain; filter: drop-shadow(0 18px 24px rgba(0,0,0,.55)); position: relative; z-index: 1; }   /* stands still (no bobbing) */
+  .heroOne img { height: min(46vh, 430px); max-width: 30vw; object-fit: contain; position: relative; z-index: 1; }   /* stands still (no bobbing) */
   .pedestal { width: min(220px, 22vw); height: 34px; margin-top: -26px; border-radius: 50%; background: radial-gradient(ellipse, rgba(47,123,255,.95), rgba(47,123,255,.25) 55%, transparent 72%); box-shadow: 0 0 40px rgba(47,123,255,.7); }
   .pedestal.red { background: radial-gradient(ellipse, rgba(255,59,59,.95), rgba(255,59,59,.25) 55%, transparent 72%); box-shadow: 0 0 40px rgba(255,59,59,.7); }
   .heroTag { font-family: 'Arial Black', Impact; font-size: 20px; padding: 5px 16px; border-radius: 12px; background: rgba(8,12,22,.75); border: 3px solid #2f7bff; margin-bottom: 6px; white-space: nowrap; }
@@ -3150,8 +3150,8 @@ function nadePicture(id, team) {
   picScene.remove(m);
   return PIC_CACHE[key] = out.toDataURL('image/jpeg', 0.9);
 }
-function outfitPicture(id, team) {
-  const key = id + team; if (PIC_CACHE[key]) return PIC_CACHE[key];
+function outfitPicture(id, team, bg = 0x1b2232) {   // bg: the color behind the character
+  const key = id + team + bg; if (PIC_CACHE[key]) return PIC_CACHE[key];
   const ch = makeCharacter(team, id, PLAYER_HELMET); scene.remove(ch); picScene.add(ch);
   animateCharacter({ mesh: ch, move: null, vel: { x: 0, z: 0 }, yaw: 0, pitch: 0, crouch: 0, flinch: 0 }, 0.016);
   ch.rotation.y = 0.45; ch.updateMatrixWorld(true);
@@ -3159,7 +3159,7 @@ function outfitPicture(id, team) {
   const oldCol = renderer.getClearColor(new THREE.Color()), oldA = renderer.getClearAlpha(), oldAuto = renderer.autoClear;
   renderer.setRenderTarget(null); renderer.autoClear = true;
   renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H);
-  renderer.setClearColor(0x1b2232, 1); renderer.clear();
+  renderer.setClearColor(bg, 1); renderer.clear();
   renderer.render(picScene, picCam);
   const out = document.createElement('canvas'); out.width = W * pr; out.height = H * pr;
   out.getContext('2d').drawImage(cv, 0, cv.height - H * pr, W * pr, H * pr, 0, 0, W * pr, H * pr); // copy it right after drawing
@@ -5155,7 +5155,7 @@ function refreshOutfitButtons() {
   });
   $('ofBtn1').style.display = duo ? '' : 'none';
   // the big characters in the middle of the lobby
-  $('heroImg0').src = outfitPicture(settings.outfit, 0); $('heroImg1').src = outfitPicture(settings.outfit2, 1);
+  $('heroImg0').src = outfitPicture(settings.outfit, 0, 0x000000); $('heroImg1').src = outfitPicture(settings.outfit2, 1, 0x000000);   // black, so it blends into the lobby (no box)
   $('heroP2').style.display = duo ? '' : 'none';
   let nk = ''; try { nk = cleanNick(myNick); } catch (e) {}   // (username box loads a bit later)
   $('heroTag0').textContent = nk || (duo ? 'P1' : 'You');
