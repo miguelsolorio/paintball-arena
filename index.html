@@ -2427,7 +2427,7 @@ const SKY_MAP = (() => {
     const spec = { kind: 'bounce', x, z, r: 1.05, y0: y - 0.15, y1: y + 0.3, tx, tz, ty, arc, hitT: 0 }; pads.push(spec);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.1, 28), M.padBase); base.position.set(x, y + 0.05, z); scene.add(shadowy(base));
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.0, 0.08, 28), M.pad); top.position.set(x, y + 0.13, z); scene.add(top);
-    const ar = new THREE.Mesh(arrowGeo, M.arrow); ar.position.set(x, y + 0.18, z); ar.rotation.y = Math.atan2(-(tx - x), -(tz - z)) + Math.PI; scene.add(ar);
+    const ar = new THREE.Mesh(arrowGeo, M.arrow); ar.position.set(x, y + 0.18, z); ar.rotation.y = Math.atan2(-(tx - x), -(tz - z)); scene.add(ar);   // arrow points where the pad sends you
     SKY.pads.push({ top, ar, spec, y });
   }
 
