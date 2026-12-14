@@ -8,7 +8,9 @@ A 3D paintball game that runs right in your browser. Pick a team, pick a map, an
 
 ## How to play
 
-Download the folder and double-click `index.html`. That's it, nothing to install.
+**Play it online:** https://miguelsolorio.com/projects/paintball-arena/
+
+Or download the folder and double-click `index.html`. That's it, nothing to install.
 
 To play with friends on the same Wi-Fi, double-click `start-server.command` (Mac) and share the link it prints.
 

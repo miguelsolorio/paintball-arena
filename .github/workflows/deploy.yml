@@ -1,0 +1,38 @@
+name: Deploy to miguelsolorio.com
+
+# Every push to main publishes the game to https://miguelsolorio.com/projects/paintball-arena/
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Collect the game files
+        run: |
+          mkdir dist
+          cp index.html helmets.js icon.svg icon-512.png apple-touch-icon.png dist/
+          cp -R lib dist/
+          find dist -type f | sort
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paintball-arena-game
+          path: dist/
+          retention-days: 1
+
+  deploy:
+    needs: build
+    uses: miguelsolorio/miguelsolorio.com/.github/workflows/deploy-project.yml@master
+    with:
+      slug: paintball-arena
+      artifact: paintball-arena-game
+    secrets:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
