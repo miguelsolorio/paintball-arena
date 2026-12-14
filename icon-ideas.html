@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paintball Arena: 10 App Icon Ideas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Trebuchet MS', Arial, sans-serif; color: #fff; background: radial-gradient(circle at 50% 0%, #22305a, #0b1020 70%); min-height: 100vh; }
+  header { text-align: center; padding: 34px 16px 6px; }
+  h1 { margin: 0; font-family: 'Arial Black', Impact, sans-serif; font-size: clamp(30px, 6vw, 56px); letter-spacing: 2px; }
+  h1 .b { color: #2f7bff; } h1 .r { color: #ff3b3b; }
+  header p { margin: 8px 0 0; opacity: .8; font-size: 17px; }
+  /* pretend phone home screen */
+  .phone { max-width: 760px; margin: 22px auto 4px; padding: 22px 18px 14px; border-radius: 30px; background: linear-gradient(160deg, #3b2a7a, #12345e 60%, #0b5a5a); border: 3px solid rgba(255,255,255,.15); display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px 8px; }
+  .app { text-align: center; font-size: 12px; text-shadow: 0 1px 3px #000; }
+  .app svg { width: 70px; height: 70px; display: block; margin: 0 auto 5px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.4)); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; padding: 22px; max-width: 1400px; margin: 0 auto; }
+  .card { background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.12); border-radius: 18px; padding: 18px; text-align: center; transition: transform .15s, border-color .15s; }
+  .card:hover { transform: translateY(-4px); border-color: #ffd84a; }
+  .card .big { width: 200px; height: 200px; display: block; margin: 0 auto; filter: drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
+  .sizes { display: flex; justify-content: center; align-items: flex-end; gap: 12px; margin: 12px 0 6px; }
+  .sizes svg { display: block; }
+  h2 { margin: 6px 0 4px; font-size: 21px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .num { background: linear-gradient(135deg, #2f7bff, #ff3b3b); border-radius: 8px; padding: 1px 8px; font-size: 15px; }
+  .card p { margin: 0; opacity: .78; font-size: 15px; }
+  .star { color: #ffd84a; font-weight: bold; font-size: 13px; letter-spacing: 1px; }
+  footer { text-align: center; padding: 6px 16px 40px; font-size: 18px; opacity: .85; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="b">APP</span> <span class="r">ICON</span> IDEAS</h1>
+  <p>10 icons for Paintball Arena. Here's how they'd look on a home screen:</p>
+</header>
+<div class="phone" id="phone"></div>
+<div class="grid" id="grid"></div>
+<footer>Pick a number and it can become the game's real icon! 🎨</footer>
+
+<script>
+const f = n => Math.round(n * 10) / 10;
+function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+
+// a gooey paint splat with drips + droplets
+function splat(cx, cy, r, color, seed, o = {}) {
+  const R = rng(seed), n = o.n || 13, spike = o.spike || 1.5, drops = o.drops ?? 7, pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = i / (n * 2) * Math.PI * 2 + R() * .12;
+    const rr = i % 2 ? r * (.72 + R() * .14) : r * (.95 + R() * (spike - .95));
+    pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+  }
+  const L = pts.length, m = (p, q) => [f((p[0] + q[0]) / 2), f((p[1] + q[1]) / 2)];
+  let d = 'M' + m(pts[0], pts[1]).join(' ');
+  for (let i = 1; i <= L; i++) { const p = pts[i % L], q = pts[(i + 1) % L]; d += ` Q${f(p[0])} ${f(p[1])} ${m(p, q).join(' ')}`; }
+  let s = `<path d="${d}Z" fill="${color}"/>`;
+  for (let i = 0; i < drops; i++) {
+    const a = R() * Math.PI * 2, dd = r * (1.55 + R() * .55), dr = r * (.05 + R() * .08);
+    s += `<circle cx="${f(cx + Math.cos(a) * dd)}" cy="${f(cy + Math.sin(a) * dd)}" r="${f(dr)}" fill="${color}"/>`;
+  }
+  return s;
+}
+
+// a shiny paintball (with the little seam)
+function ball(id, cx, cy, r, c1, c2) {
+  return `<defs><radialGradient id="${id}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient></defs>
+  <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})" stroke="rgba(0,0,0,.35)" stroke-width="${r * .06}"/>
+  <ellipse cx="${cx}" cy="${cy}" rx="${r * .28}" ry="${r * .98}" transform="rotate(28 ${cx} ${cy})" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="${r * .05}"/>
+  <ellipse cx="${cx - r * .36}" cy="${cy - r * .42}" rx="${r * .3}" ry="${r * .16}" transform="rotate(-35 ${cx - r * .36} ${cy - r * .42})" fill="#fff" opacity=".75"/>`;
+}
+
+// cartoon paintball gun, facing right, centered on (0,0)
+function gun(main, light) {
+  const k = '#14161b', dk = '#2b2f36';
+  return `<g stroke="${k}" stroke-width="6" stroke-linejoin="round" transform="translate(-10 0)">
+    <rect x="-178" y="-21" width="98" height="42" rx="21" fill="#aab4bf"/>
+    <rect x="-150" y="-21" width="10" height="42" fill="#7d8894" stroke-width="0"/>
+    <rect x="-125" y="-21" width="10" height="42" fill="#7d8894" stroke-width="0"/>
+    <path d="M-40 20 L-12 20 L2 90 Q4 100 -6 100 L-30 100 Q-40 100 -40 90 Z" fill="${dk}"/>
+    <path d="M-10 24 Q22 24 22 54 L-4 54" fill="none" stroke="${dk}" stroke-width="8"/>
+    <rect x="28" y="-17" width="160" height="24" rx="8" fill="${dk}"/>
+    <rect x="176" y="-21" width="22" height="32" rx="6" fill="#1c1f24"/>
+    <rect x="-47" y="-44" width="24" height="18" fill="${dk}"/>
+    <rect x="-82" y="-104" width="94" height="66" rx="30" fill="${light}"/>
+    <circle cx="-56" cy="-70" r="13" fill="#ffd43b" stroke-width="3"/><circle cx="-26" cy="-74" r="13" fill="#ffd43b" stroke-width="3"/><circle cx="-41" cy="-52" r="12" fill="#ffd43b" stroke-width="3"/>
+    <rect x="-98" y="-30" width="134" height="52" rx="13" fill="${main}"/>
+    <rect x="-88" y="-20" width="112" height="7" rx="3" fill="#fff" opacity=".35" stroke-width="0"/>
+  </g>`;
+}
+
+// icon frame: rounded square
+const frame = (id, bg, inner) => `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs><clipPath id="c${id}"><rect width="512" height="512" rx="114"/></clipPath>${bg.defs || ''}</defs>
+  <g clip-path="url(#c${id})"><rect width="512" height="512" fill="${bg.fill}"/>${inner}
+  <rect width="512" height="256" fill="url(#gl)" opacity=".5"/></g></svg>`;
+const GLOSS = `<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></svg>`;
+const lin = (id, a, b, x2 = 0, y2 = 1) => ({ defs: `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`, fill: `url(#${id})` });
+const rad = (id, a, b) => ({ defs: `<radialGradient id="${id}" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>`, fill: `url(#${id})` });
+const txt = (x, y, size, fill, s, extra = '') => `<text x="${x}" y="${y}" text-anchor="middle" font-family="'Arial Black', Impact, sans-serif" font-weight="900" font-size="${size}" fill="${fill}" stroke="#0b0f1a" stroke-width="${size * .08}" paint-order="stroke" stroke-linejoin="round" ${extra}>${s}</text>`;
+const sparkle = (x, y, s, c = '#fff') => `<path d="M${x} ${y - s} Q${x} ${y} ${x + s} ${y} Q${x} ${y} ${x} ${y + s} Q${x} ${y} ${x - s} ${y} Q${x} ${y} ${x} ${y - s}Z" fill="${c}"/>`;
+
+const ICONS = [
+  { name: 'Crossfire', desc: 'Two paintball guns crossed over a giant splat. Blue team vs red team!',
+    svg: i => frame(i, rad('b' + i, '#24345f', '#0b1020'),
+      splat(120, 400, 70, '#2f7bff', 31, { drops: 4 }) + splat(400, 110, 70, '#ff3b3b', 32, { drops: 4 }) +
+      splat(256, 205, 112, '#ffd43b', 7, { spike: 1.55 }) +
+      `<g transform="translate(256 205) scale(.98)"><g transform="scale(-1 1) rotate(-42) translate(-62 0)">${gun('#ff3b3b', '#ffb3b3')}</g><g transform="rotate(-42) translate(-62 0)">${gun('#2f7bff', '#a9c8ff')}</g></g>`) },
+
+  { name: 'Splat PA', desc: 'A blue and a red splat smashed together with big "PA" letters.',
+    svg: i => frame(i, lin('b' + i, '#1b2232', '#0b0f1a'),
+      splat(305, 215, 135, '#ff3b3b', 11) + splat(205, 300, 130, '#2f7bff', 12) + txt(256, 330, 200, '#fff', 'PA')) },
+
+  { name: 'Incoming!', desc: 'A paintball zooming right at you. Duck!',
+    svg: i => frame(i, lin('b' + i, '#7fd1ff', '#2f7bff'),
+      `<defs><linearGradient id="t${i}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient></defs>
+      <path d="M40 470 L250 180 L355 285 Z" fill="url(#t${i})"/>
+      <g stroke="#fff" stroke-width="12" stroke-linecap="round" opacity=".7"><line x1="70" y1="330" x2="170" y2="230"/><line x1="170" y1="470" x2="260" y2="380"/><line x1="40" y1="230" x2="100" y2="170"/></g>` +
+      ball('p' + i, 305, 225, 115, '#ffe066', '#f08c00')) },
+
+  { name: 'The Mask', desc: 'Your player\'s helmet and goggles, with a fresh hit on it.',
+    svg: i => frame(i, lin('b' + i, '#4d94ff', '#1849b8'),
+      `<g stroke="#0d1b3d" stroke-width="12" stroke-linejoin="round">
+        <rect x="118" y="96" width="276" height="320" rx="128" fill="#f1f3f5"/>
+        <rect x="140" y="184" width="232" height="104" rx="50" fill="#13203f"/>
+        <rect x="196" y="318" width="120" height="66" rx="26" fill="#2f7bff"/></g>
+      <path d="M168 222 Q190 200 236 198" stroke="#fff" stroke-width="14" stroke-linecap="round" fill="none" opacity=".75"/>
+      <g stroke="#0d1b3d" stroke-width="8" stroke-linecap="round"><line x1="232" y1="336" x2="232" y2="366"/><line x1="256" y1="336" x2="256" y2="366"/><line x1="280" y1="336" x2="280" y2="366"/></g>` +
+      splat(312, 150, 46, '#ff3b3b', 5, { drops: 5 })) },
+
+  { name: 'Bullseye', desc: 'A crosshair with a red splat right in the middle. Perfect shot.',
+    svg: i => frame(i, rad('b' + i, '#1e2a4a', '#070b16'),
+      `<g fill="none" stroke="#fff" stroke-width="14" opacity=".9"><circle cx="256" cy="256" r="178"/><circle cx="256" cy="256" r="112" opacity=".6"/></g>
+      <g stroke="#fff" stroke-width="16" stroke-linecap="round"><line x1="256" y1="40" x2="256" y2="120"/><line x1="256" y1="392" x2="256" y2="472"/><line x1="40" y1="256" x2="120" y2="256"/><line x1="392" y1="256" x2="472" y2="256"/></g>` +
+      splat(256, 256, 78, '#ff3b3b', 21)) },
+
+  { name: 'Team Clash', desc: 'Blue side vs red side, with a big VS in the middle.',
+    svg: i => frame(i, { fill: '#2f7bff' },
+      `<path d="M512 0 L512 512 L0 512 Z" fill="#e03131"/>` +
+      splat(345, 160, 82, '#2f7bff', 41) + splat(165, 350, 82, '#ff6b6b', 42) +
+      `<path d="M256 140 L282 216 L360 196 L300 256 L360 316 L282 296 L256 372 L230 296 L152 316 L212 256 L152 196 L230 216 Z" fill="#ffd43b" stroke="#0b0f1a" stroke-width="8" stroke-linejoin="round"/>` +
+      txt(256, 290, 96, '#fff', 'VS')) },
+
+  { name: 'Ammo Stack', desc: 'A pile of shiny paintballs in the team colors.',
+    svg: i => frame(i, lin('b' + i, '#845ef7', '#3b1f9c'),
+      `<ellipse cx="256" cy="420" rx="190" ry="34" fill="#000" opacity=".3"/>` +
+      ball('am1' + i, 180, 330, 92, '#74b4ff', '#1849b8') + ball('am2' + i, 332, 330, 92, '#ff8787', '#c92a2a') +
+      ball('am3' + i, 256, 200, 92, '#ffe066', '#f08c00') + sparkle(410, 120, 26) + sparkle(110, 150, 18)) },
+
+  { name: 'King Splat', desc: 'A paintball wearing the gold crown, like the top splatter.',
+    svg: i => frame(i, lin('b' + i, '#20c997', '#087f5b'),
+      ball('k' + i, 256, 310, 140, '#ff8787', '#c92a2a') +
+      `<g transform="rotate(-8 256 150)"><path d="M160 196 L148 92 L206 140 L256 70 L306 140 L364 92 L352 196 Z" fill="#ffd43b" stroke="#a87300" stroke-width="10" stroke-linejoin="round"/>
+      <rect x="160" y="180" width="192" height="28" rx="8" fill="#fcc419" stroke="#a87300" stroke-width="8"/>
+      <circle cx="148" cy="92" r="13" fill="#fff"/><circle cx="256" cy="70" r="15" fill="#fff"/><circle cx="364" cy="92" r="13" fill="#fff"/>
+      <circle cx="256" cy="194" r="9" fill="#2f7bff"/><circle cx="208" cy="194" r="7" fill="#ff3b3b"/><circle cx="304" cy="194" r="7" fill="#ff3b3b"/></g>` +
+      sparkle(420, 110, 28) + sparkle(90, 230, 20) + sparkle(420, 380, 16)) },
+
+  { name: 'Flag Grab', desc: 'A Capture the Flag flag that just got splatted.',
+    svg: i => frame(i, lin('b' + i, '#8ed1fc', '#d0ebff'),
+      `<ellipse cx="256" cy="520" rx="360" ry="120" fill="#51cf66"/><ellipse cx="256" cy="520" rx="360" ry="120" fill="none" stroke="#2b8a3e" stroke-width="10"/>
+      <rect x="150" y="80" width="22" height="350" rx="8" fill="#dee2e6" stroke="#495057" stroke-width="7"/>
+      <circle cx="161" cy="76" r="20" fill="#ffd43b" stroke="#a87300" stroke-width="7"/>
+      <path d="M172 104 Q260 70 320 110 T430 112 L430 262 Q370 230 320 262 T172 254 Z" fill="#ff3b3b" stroke="#a51111" stroke-width="10" stroke-linejoin="round"/>` +
+      splat(300, 180, 48, '#2f7bff', 61, { drops: 4 })) },
+
+  { name: 'Arena Logo', desc: 'The game\'s own logo with paint splats around it.',
+    svg: i => frame(i, rad('b' + i, '#26345c', '#070b16'),
+      splat(90, 90, 60, '#2f7bff', 71, { drops: 3 }) + splat(430, 430, 66, '#ff3b3b', 72, { drops: 3 }) + splat(440, 80, 34, '#ffd43b', 73, { drops: 2 }) + splat(80, 440, 30, '#ffd43b', 74, { drops: 2 }) +
+      txt(256, 225, 118, '#2f7bff', 'PAINT', 'textLength="400" lengthAdjust="spacingAndGlyphs"') +
+      txt(256, 345, 132, '#ff3b3b', 'BALL', 'textLength="380" lengthAdjust="spacingAndGlyphs"') +
+      txt(256, 410, 48, '#fff', 'ARENA', 'letter-spacing="14"')) },
+];
+
+document.body.insertAdjacentHTML('afterbegin', GLOSS);
+ICONS.forEach((ic, k) => {
+  const n = k + 1;
+  // each copy needs its own ids so the gradients don't clash
+  const mk = tag => ic.svg(tag);
+  document.getElementById('phone').insertAdjacentHTML('beforeend', `<div class="app">${mk('h' + n)}${n}. ${ic.name}</div>`);
+  const big = mk('g' + n).replace('<svg ', '<svg class="big" ');
+  const s1 = mk('m' + n).replace('<svg ', '<svg width="64" height="64" ');
+  const s2 = mk('s' + n).replace('<svg ', '<svg width="32" height="32" ');
+  document.getElementById('grid').insertAdjacentHTML('beforeend',
+    `<div class="card">${big}<div class="sizes">${s1}${s2}</div>
+     <h2><span class="num">${n}</span> ${ic.name}</h2>${k === 0 ? '<div class="star">⭐ YOUR CROSSED GUNS IDEA</div>' : ''}<p>${ic.desc}</p></div>`);
+});
+</script>
+</body>
+</html>
