@@ -87,7 +87,7 @@
   .mapCards button i { font-style: normal; font-size: 30px; } .mapCards button b { font-size: 15px; }
   .m-arena { background: linear-gradient(160deg, #5fb3ff, #3f8f3a) !important; } .m-forest { background: linear-gradient(160deg, #2f6b3a, #16351f) !important; }
   .m-jungle { background: linear-gradient(160deg, #6f9a52, #4a5a3a) !important; } .m-junk { background: linear-gradient(160deg, #e0892f, #5b5048) !important; }
-  .m-sky { background: linear-gradient(160deg, #9fd8ff, #5aa64a) !important; } .m-skate { background: linear-gradient(160deg, #ffc81e, #8d8a84) !important; } .m-mall { background: linear-gradient(160deg, #ff8cc6, #7048e8) !important; }
+  .m-sky { background: linear-gradient(160deg, #9fd8ff, #5aa64a) !important; } .m-skate { background: linear-gradient(160deg, #ffc81e, #8d8a84) !important; } .m-mall { background: linear-gradient(160deg, #ff8cc6, #7048e8) !important; } .m-ship { background: linear-gradient(160deg, #74c0fc, #1864ab) !important; }
   .mapCards { display: grid; grid-template-columns: repeat(4, 1fr); } .mapCards button { height: 64px !important; } .mapCards button i { font-size: 24px !important; }
   .mapCards button:not(.on) { filter: saturate(.6) brightness(.8); }
   .lbPlay { width: 320px; display: flex; flex-direction: column; gap: 8px; }
@@ -438,7 +438,7 @@
       <div class="seg mapCards" data-key="map">
         <button data-v="arena" class="on m-arena"><i>🏟️</i><b>Arena</b></button><button data-v="forest" class="m-forest"><i>🌲</i><b>Forest</b></button>
         <button data-v="jungle" class="m-jungle"><i>🗿</i><b>Jungle Ruins</b></button><button data-v="junkyard" class="m-junk"><i>🏗️</i><b>Junkyard</b></button>
-        <button data-v="sky" class="m-sky"><i>☁️</i><b>Sky Islands</b></button><button data-v="skate" class="m-skate"><i>🛹</i><b>Skate Park</b></button><button data-v="mall" class="m-mall"><i>🛍️</i><b>Mega Mall</b></button>
+        <button data-v="sky" class="m-sky"><i>☁️</i><b>Sky Islands</b></button><button data-v="skate" class="m-skate"><i>🛹</i><b>Skate Park</b></button><button data-v="mall" class="m-mall"><i>🛍️</i><b>Mega Mall</b></button><button data-v="ship" class="m-ship"><i>🚢</i><b>Cruise Ship</b></button>
       </div></div>
     <div class="lbPlay">
       <div class="seg playersSeg" data-key="mode" id="rowPlayers"><button data-v="solo" class="on">🙋 Solo</button><button data-v="duo">👯 2 Players</button></div>
@@ -2227,7 +2227,7 @@ const JUNK_MAP = (() => {
 //   belts     - escalators that carry you up (Mega Mall)
 //   downhill  - going down a ramp gives you a speed boost (Skate Park)
 // =====================================================================
-const MX_NONE = { noGround: false, pads: [], belts: [], downhill: false, skyBelow: null };
+const MX_NONE = { noGround: false, pads: [], belts: [], water: [], sway: 0, downhill: false, skyBelow: null };
 let MX = MX_NONE;
 let floorHit = null;   // the thing floorAt() found under your feet
 const GRIND_SPEED = 12;
@@ -2902,7 +2902,209 @@ function animMall(dt) {
   if (MALL.stepTex) MALL.stepTex.offset.y -= dt * 0.9;
   if (MALL.spray) { const k = 1 + Math.sin(clock * 6) * 0.06; MALL.spray.scale.set(k, 1 / k, k); }
 }
-const MAPS = { arena: ARENA_MAP, forest: FOREST_MAP, jungle: JUNGLE_MAP, junkyard: JUNK_MAP, sky: SKY_MAP, skate: SKATE_MAP, mall: MALL_MAP };
+// =====================================================================
+//  CRUISE SHIP: a giant ship at sea that slowly rocks side to side.
+//  Water slide into the pool, lifeboats for cover, captain's bridge on top.
+// =====================================================================
+const shipGroup = new THREE.Group(); shipGroup.visible = false; scene.add(shipGroup);
+const SHIP = { sea: null, waveTex: null, poolTex: null };
+const shipRoll = () => Math.sin(clock * 0.55) * 0.035;   // how far the ship is leaning right now
+const splashMat = new THREE.MeshBasicMaterial({ color: 0xbfefff });
+sfx.splash = v => { noise(0.4, 0.45 * v, 'lowpass', 2200, 260); tone('sine', 520, 180, 0.18, 0.12 * v); };
+const SHIP_MAP = (() => {
+  obstacles.length = 0; TOWERS.length = 0;
+  const mark = scene.children.length;
+  let ks = 4242; const kr = (a, b) => { ks = (ks * 16807) % 2147483647; return a + (ks / 2147483647) * (b - a); };
+  const pick = arr => arr[Math.floor(kr(0, arr.length))];
+  const B = makeBucket(), belts = [], water = [];
+  const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 14), CAPS = new THREE.CapsuleGeometry(1, 3, 4, 14), TOR = new THREE.TorusGeometry(1, 0.28, 8, 18);
+  const ob = (x, z, w, d, h, y0 = 0, extra = {}) => { const o = { kind: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h, y0, ...extra }; obstacles.push(o); return o; };
+  const cyl = (x, z, r, h, y0 = 0) => { const o = { kind: 'cyl', x, z, r, h, y0 }; obstacles.push(o); return o; };
+  const ROOF = 3.5, TOP = 6.5;
+
+  const deckTex = canvasTex(512, 512, (g, w, h) => {
+    const n = 8, s = h / n;
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = pick(['#b98552', '#c08b57', '#b07a48', '#c6935f']); g.fillRect(0, i * s, w, s);
+      for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(${kr(0, 1) < 0.5 ? '120,80,40' : '220,170,120'},.25)`; g.lineWidth = 1; g.beginPath(); const y = i * s + kr(2, s - 2); g.moveTo(kr(0, w), y); g.lineTo(kr(0, w), y + kr(-1, 1)); g.stroke(); }
+      g.fillStyle = '#5a3d22'; g.fillRect(0, i * s, w, 2);
+      const cut = kr(0, w); g.fillRect(cut, i * s, 2, s);
+    }
+  }, 1, 1);
+  const waveTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#1f78c8'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { const x = kr(0, w), y = kr(0, h), l = kr(6, 22);
+      wrapDraw(w, h, x, y, (X, Y) => { g.strokeStyle = `rgba(${kr(0, 1) < 0.6 ? '120,200,255' : '255,255,255'},${kr(0.25, 0.6)})`; g.lineWidth = kr(1, 2.5); g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + l / 2, Y - 3, X + l, Y); g.stroke(); }); }
+  }, 60, 60);
+  const poolTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#4fd1e8'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 30; i++) { g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2; g.beginPath(); const x = kr(0, w), y = kr(0, h); g.moveTo(x, y); g.bezierCurveTo(x + 10, y - 8, x + 20, y + 8, x + 30, y); g.stroke(); }
+  }, 2, 2);
+  SHIP.waveTex = waveTex; SHIP.poolTex = poolTex;
+  const M = {
+    deck: std(0xffffff, 0.8, 0, { map: deckTex }), white: std(0xf8f9fa, 0.55, 0.05), navy: std(0x1b2a4a, 0.6), red: std(0xe03131, 0.5), blue: std(0x1c7ed6, 0.5),
+    glass: std(0x1b3a5c, 0.15, 0.3), rail: std(0xffffff, 0.35, 0.5), orange: std(0xff7a1a, 0.5), steel: std(0xadb5bd, 0.35, 0.8), black: std(0x222831, 0.6),
+    wood: std(0x8a5a2b, 0.7), towel: std(0x4dabf7, 0.8), towel2: std(0xff8cc6, 0.8), chair: std(0xffffff, 0.6), umbA: std(0xffd43b, 0.7), umbB: std(0x20c997, 0.7),
+    rim: std(0xe9ecef, 0.5), pool: std(0xffffff, 0.1, 0.1, { map: poolTex, transparent: true, opacity: 0.9 }), slide: std(0xfab005, 0.3, 0.1), slide2: std(0xf76707, 0.3, 0.1),
+    crate: std(0x9c6b3f, 0.8), sea: std(0xffffff, 0.35, 0.1, { map: waveTex }), island: std(0x5f8f45, 1, 0, { flatShading: true }), sand: std(0xe9d8a6, 1),
+  };
+
+  // ---------- the hull + deck ----------
+  const hullShape = (s) => { const sh = new THREE.Shape(); sh.moveTo(-43 * s, -28.6 * s); sh.lineTo(40, -28.6 * s); sh.quadraticCurveTo(52, -20 * s, 60, 0); sh.quadraticCurveTo(52, 20 * s, 40, 28.6 * s); sh.lineTo(-43 * s, 28.6 * s); sh.lineTo(-43 * s, -28.6 * s); return sh; };
+  function hullPart(y0, y1, mat, s = 1) {
+    const g = new THREE.ExtrudeGeometry(hullShape(s), { depth: y1 - y0, bevelEnabled: false, curveSegments: 16 }); g.rotateX(-Math.PI / 2); g.translate(0, y0, 0);
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
+  }
+  hullPart(-9, -0.02, M.white); hullPart(-9, -5.2, M.navy, 1.004); hullPart(-5.2, -4.5, M.red, 1.004);
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(83, 57.2), M.deck); deck.rotation.x = -Math.PI / 2; deck.position.set(-1.5, 0.002, 0); deck.receiveShadow = true;
+  deck.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = i % 2 ? v * 57.2 / 4 : v * 83 / 4; }); scene.add(deck);
+  for (let x = -40; x <= 38; x += 3) for (const sz of [-1, 1]) B.put(CYL, M.black, x, -2.2, sz * 28.65, Math.PI / 2, 0, 0, 0.35, 0.1, 0.35);   // portholes
+  // the sea
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), M.sea); sea.rotation.x = -Math.PI / 2; sea.position.y = -6.5; scene.add(sea); SHIP.sea = sea;
+  for (let i = 0; i < 6; i++) {   // islands far away
+    const a = kr(0, 6.28), r = kr(170, 260), x = Math.cos(a) * r, z = Math.sin(a) * r, s = kr(10, 26);
+    B.put(new THREE.SphereGeometry(1, 12, 8), M.sand, x, -6.6, z, 0, 0, 0, s * 1.2, s * 0.25, s * 1.2);
+    B.put(new THREE.SphereGeometry(1, 10, 8), M.island, x, -6, z, 0, 0, 0, s, s * 0.5, s);
+  }
+  // railings all around the deck
+  function railLine(x0, z0, x1, z1, y = 0) {
+    const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.2) return;
+    const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    for (const hy of [0.5, 1.05]) B.put(CYL, M.rail, cx, y + hy, cz, alongX ? 0 : Math.PI / 2, 0, alongX ? Math.PI / 2 : 0, 0.04, L, 0.04);
+    const n = Math.max(1, Math.round(L / 2));
+    for (let k = 0; k <= n; k++) B.put(CYL, M.rail, x0 + (x1 - x0) * k / n, y + 0.53, z0 + (z1 - z0) * k / n, 0, 0, 0, 0.04, 1.06, 0.04);
+  }
+  railLine(-42.6, -28.2, 40, -28.2); railLine(-42.6, 28.2, 40, 28.2); railLine(-42.6, -28.2, -42.6, 28.2);
+  { const pts = []; for (let k = 0; k <= 12; k++) { const t = k / 12, a = 1 - t; pts.push([a * a * 40 + 2 * a * t * 52 + t * t * 59.2, -(a * a * 28.2 + 2 * a * t * 20 * 0.986 + 0)]); }
+    for (let k = 0; k < 12; k++) for (const sz of [1, -1]) { const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0) * sz, x1 - x0);
+      for (const hy of [0.5, 1.05]) B.put(CYL, M.rail, (x0 + x1) / 2, hy, sz * (z0 + z1) / 2, 0, ry, Math.PI / 2, 0.04, L, 0.04);
+      B.put(CYL, M.rail, x0, 0.53, sz * z0, 0, 0, 0, 0.04, 1.06, 0.04); } }
+  for (const [x, z] of [[-20, 28.2], [20, -28.2], [-38, -28.2], [38, 28.2], [-42.6, 14], [0, 28.2], [0, -28.2]]) B.put(TOR, M.orange, x, 0.8, z, 0, Math.abs(z) > 28 ? 0 : Math.PI / 2, 0, 0.42, 0.42, 0.42);   // life rings
+
+  // ---------- the big white building in the middle ----------
+  const sup = ob(0, 0, 20, 16, ROOF); B.put(BOX, M.white, 0, ROOF / 2, 0, 0, 0, 0, 20, ROOF, 16);
+  B.put(BOX, M.glass, 0, 2.0, 0, 0, 0, 0, 20.04, 0.9, 12); B.put(BOX, M.glass, 0, 2.0, 0, 0, 0, 0, 16, 0.9, 16.04);   // window strips
+  B.put(BOX, M.blue, 0, ROOF - 0.12, 0, 0, 0, 0, 20.08, 0.24, 16.08);
+  for (const sx of [-1, 1]) { B.put(BOX, M.navy, sx * 10.01, 1.1, 3, 0, 0, 0, 0.05, 2.2, 1.3); B.put(BOX, M.navy, sx * 10.01, 1.1, -3, 0, 0, 0, 0.05, 2.2, 1.3); }   // doors
+  // roof railings (gaps where the stairs and the water slide are)
+  const rr = (x0, z0, x1, z1) => { const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0); if (L < 0.2) return;
+    ob((x0 + x1) / 2, (z0 + z1) / 2, alongX ? L : 0.14, alongX ? 0.14 : L, ROOF + 1.05, ROOF); railLine(x0, z0, x1, z1, ROOF); };
+  rr(-10, -8, 10, -8); rr(-10, 8, 10, 8);
+  for (const sx of [-1, 1]) { rr(sx * 10, -8, sx * 10, -7); rr(sx * 10, -5, sx * 10, -0.9); rr(sx * 10, 0.9, sx * 10, 5); rr(sx * 10, 7, sx * 10, 8); }
+  // captain's bridge (and its roof: the best sniper spot!)
+  ob(0, 0, 8, 8.6, TOP, ROOF); B.put(BOX, M.white, 0, (ROOF + TOP) / 2, 0, 0, 0, 0, 8, TOP - ROOF, 8.6);
+  B.put(BOX, M.glass, 0, ROOF + 1.9, 0, 0, 0, 0, 8.04, 1.2, 7.6); B.put(BOX, M.glass, 0, ROOF + 1.9, 0, 0, 0, 0, 7, 1.2, 8.64);
+  B.put(BOX, M.navy, 0, TOP - 0.1, 0, 0, 0, 0, 8.3, 0.2, 8.9);
+  const tr = (x0, z0, x1, z1) => { const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0); if (L < 0.2) return;
+    ob((x0 + x1) / 2, (z0 + z1) / 2, alongX ? L : 0.14, alongX ? 0.14 : L, TOP + 1.05, TOP); railLine(x0, z0, x1, z1, TOP); };
+  for (const sz of [-1, 1]) { tr(-4, sz * 4.3, -1.1, sz * 4.3); tr(1.1, sz * 4.3, 4, sz * 4.3); }
+  tr(-4, -4.3, -4, 4.3); tr(4, -4.3, 4, 4.3);
+  cyl(0, 0, 0.18, TOP + 4, TOP); B.put(CYL, M.steel, 0, TOP + 2, 0, 0, 0, 0, 0.12, 4, 0.12);   // radar mast
+  B.put(BOX, M.steel, 0, TOP + 3.6, 0, 0, 0, 0, 2.4, 0.15, 0.3);
+  const radar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.15, 0.3), M.steel); radar.position.set(0, TOP + 3.8, 0); scene.add(radar); SHIP.radar = radar;
+  // stairs: deck -> roof (on each side), roof -> bridge roof (front + back)
+  function steps(x0, z0, dx, dz, n, rise, run, w, base) {
+    for (let i = 0; i < n; i++) {
+      const cx = x0 + dx * (i + 0.5) * run, cz = z0 + dz * (i + 0.5) * run, h = base + (i + 1) * rise;
+      ob(cx, cz, dx ? run : w, dx ? w : run, h, base);
+      B.put(BOX, M.white, cx, (base + h) / 2, cz, 0, 0, 0, dx ? run : w, h - base, dx ? w : run);
+      B.put(BOX, M.navy, cx - dx * (run / 2 - 0.03), h - 0.02, cz - dz * (run / 2 - 0.03), 0, 0, 0, dx ? 0.06 : w, 0.04, dx ? w : 0.06);
+    }
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) steps(sx * 15.4, sz * 6, -sx, 0, 9, ROOF / 9, 0.6, 2, 0);
+  for (const sz of [-1, 1]) steps(0, sz * 7.9, 0, -sz, 8, (TOP - ROOF) / 8, 0.45, 2, ROOF);
+  // funnels
+  for (const [x, z] of [[-6.5, -5.2], [6.5, 5.2]]) {
+    cyl(x, z, 1.4, ROOF + 7, ROOF);
+    B.put(CYL, M.red, x, ROOF + 3, z, 0, 0, 0, 1.4, 6, 1.4); B.put(CYL, M.black, x, ROOF + 6.5, z, 0, 0, 0, 1.45, 1, 1.45); B.put(CYL, M.white, x, ROOF + 5.6, z, 0, 0, 0, 1.43, 0.5, 1.43);
+  }
+
+  // ---------- each side (written for blue, mirrored for red) ----------
+  function slideAndPool(sx) {
+    const X = v => v * -sx;
+    // pool
+    const px = X(-24), pw = 8, pd = 7;
+    for (const [x, z, w, d] of [[px, 3.7, pw + 0.8, 0.4], [px, -3.7, pw + 0.8, 0.4], [px - 4.2, 0, 0.4, pd + 0.8], [px + 4.2, 0, 0.4, pd + 0.8]]) { ob(x, z, w, d, 0.55); B.put(BOX, M.rim, x, 0.275, z, 0, 0, 0, w, 0.55, d); }
+    const wpl = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), M.pool); wpl.rotation.x = -Math.PI / 2; wpl.position.set(px, 0.42, 0); scene.add(wpl);
+    B.put(BOX, M.blue, px, 0.01, 0, 0, 0, 0, pw, 0.02, pd);
+    water.push({ minX: px - pw / 2, maxX: px + pw / 2, minZ: -pd / 2, maxZ: pd / 2 });
+    // water slide: from the roof edge down into the pool
+    const x0 = X(-10), x1 = X(-19.6), n = 32, L = Math.abs(x1 - x0);
+    for (let i = 0; i < n; i++) {
+      const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n, h = ROOF - (ROOF - 0.5) * (i + 1) / n;
+      ob((a + b) / 2, 0, Math.abs(b - a) + 0.02, 1.6, h, Math.max(0, h - 0.5));
+    }
+    const ang = Math.atan2(ROOF - 0.5, L), mx = (x0 + x1) / 2, my = (ROOF + 0.5) / 2 - 0.08, slen = Math.hypot(L, ROOF - 0.5);
+    const tilt = sx < 0 ? ang : -ang;
+    B.put(BOX, M.slide, mx, my, 0, 0, 0, tilt, slen + 0.2, 0.12, 1.6);
+    for (const sz of [-1, 1]) B.put(BOX, M.slide2, mx, my + 0.3, sz * 0.86, 0, 0, tilt, slen + 0.2, 0.6, 0.12);
+    for (const t of [0.25, 0.55, 0.85]) { const x = x0 + (x1 - x0) * t, y = ROOF - (ROOF - 0.5) * t; B.put(CYL, M.steel, x, y / 2, 1.0, 0, 0, 0, 0.1, y, 0.1); B.put(CYL, M.steel, x, y / 2, -1.0, 0, 0, 0, 0.1, y, 0.1); }
+    belts.push({ minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: -0.8, maxZ: 0.8, vx: Math.sign(x1 - x0) * 7, vz: 0, yMin: 0.45 });
+  }
+  function lifeboat(x, z) {
+    ob(x, z, 6, 2.3, 2.0);
+    B.put(CAPS, M.orange, x, 0.95, z, 0, 0, Math.PI / 2, 1.05, 1.0, 1.0);
+    B.put(BOX, M.white, x, 1.75, z, 0, 0, 0, 4.6, 0.5, 1.9); B.put(BOX, M.orange, x, 0.15, z, 0, 0, 0, 3.6, 0.3, 1.0);
+    for (const dx of [-2.4, 2.4]) { B.put(CYL, M.steel, x + dx, 1.6, z + Math.sign(z) * 1.3, 0, 0, 0, 0.09, 3.2, 0.09); B.put(CYL, M.steel, x + dx, 3.1, z + Math.sign(z) * 0.6, Math.PI / 2, 0, 0, 0.08, 1.4, 0.08); }
+  }
+  function chairs(x, z, n, alongX = false) {   // a row of sun loungers
+    for (let i = 0; i < n; i++) {
+      const cx = x + (alongX ? i * 1.1 : 0), cz = z + (alongX ? 0 : i * 1.1);
+      ob(cx, cz, alongX ? 0.75 : 1.9, alongX ? 1.9 : 0.75, 0.65);
+      B.put(BOX, M.chair, cx, 0.32, cz, 0, 0, 0, alongX ? 0.75 : 1.9, 0.12, alongX ? 1.9 : 0.75);
+      B.put(BOX, i % 2 ? M.towel : M.towel2, cx, 0.4, cz, 0, 0, 0, alongX ? 0.6 : 1.7, 0.04, alongX ? 1.7 : 0.6);
+      B.put(BOX, M.chair, cx + (alongX ? 0 : -0.8), 0.55, cz + (alongX ? -0.8 : 0), alongX ? -0.7 : 0, 0, alongX ? 0 : 0.7, alongX ? 0.75 : 0.5, 0.1, alongX ? 0.5 : 0.75);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) B.put(CYL, M.steel, cx + a * (alongX ? 0.3 : 0.8), 0.13, cz + b * (alongX ? 0.8 : 0.3), 0, 0, 0, 0.03, 0.26, 0.03);
+    }
+  }
+  function umbrella(x, z, mat) {
+    cyl(x, z, 0.65, 0.78); B.put(CYL, M.white, x, 0.76, z, 0, 0, 0, 0.65, 0.05, 0.65); B.put(CYL, M.steel, x, 1.3, z, 0, 0, 0, 0.04, 2.6, 0.04);
+    B.put(new THREE.ConeGeometry(1, 1, 8), mat, x, 2.55, z, 0, 0, 0, 1.6, 0.55, 1.6);
+    for (let k = 0; k < 3; k++) { const a = k * 2.1 + kr(0, 1); B.put(BOX, M.chair, x + Math.cos(a) * 1.0, 0.45, z + Math.sin(a) * 1.0, 0, -a, 0, 0.45, 0.06, 0.45); }
+  }
+  function crate(x, z, s = 1.3, y = 0) { ob(x, z, s, s, y + s, y); B.put(BOX, M.crate, x, y + s / 2, z, 0, kr(-0.05, 0.05), 0, s, s, s); B.put(BOX, M.wood, x, y + s / 2, z, 0, 0, 0, s + 0.02, 0.12, s + 0.02); }
+  function hotTub(x, z) {
+    cyl(x, z, 2.1, 0.6); B.put(CYL, M.rim, x, 0.3, z, 0, 0, 0, 2.1, 0.6, 2.1);
+    const t = new THREE.Mesh(new THREE.CircleGeometry(1.8, 24), M.pool); t.rotation.x = -Math.PI / 2; t.position.set(x, 0.61, z); scene.add(t);
+  }
+  function bar(x, z, len) {
+    ob(x, z, len, 1.2, 1.15); B.put(BOX, M.wood, x, 0.55, z, 0, 0, 0, len, 1.1, 1.2); B.put(BOX, M.white, x, 1.12, z, 0, 0, 0, len + 0.2, 0.08, 1.4);
+    for (let i = 0; i < len / 1.3; i++) { const sx = x - len / 2 + 0.6 + i * 1.3; B.put(CYL, M.steel, sx, 0.4, z + Math.sign(z) * 1.1, 0, 0, 0, 0.05, 0.8, 0.05); B.put(CYL, M.red, sx, 0.82, z + Math.sign(z) * 1.1, 0, 0, 0, 0.25, 0.06, 0.25); }
+  }
+  function snackBar(x, z) {
+    ob(x, z, 3.4, 2.2, 2.6);
+    B.put(BOX, M.white, x, 0.6, z, 0, 0, 0, 3.4, 1.2, 2.2); B.put(BOX, M.navy, x, 1.75, z, 0, 0, 0, 3.0, 1.1, 1.8);
+    B.put(BOX, M.red, x, 2.5, z, 0.0, 0, 0, 3.8, 0.2, 2.6); for (let i = 0; i < 5; i++) B.put(BOX, i % 2 ? M.white : M.red, x - 1.52 + i * 0.76, 2.35, z + Math.sign(z) * -1.35, 0, 0, 0, 0.76, 0.3, 0.12);
+  }
+  for (const sx of [-1, 1]) {
+    const X = v => v * -sx;
+    ks = 4242 + 7;
+    slideAndPool(sx);
+    lifeboat(X(-30), 25.4); lifeboat(X(-30), -25.4); lifeboat(X(-17), 25.4); lifeboat(X(-17), -25.4);
+    chairs(X(-27.5), 11.2, 4); chairs(X(-27.5), -15.0, 4);
+    umbrella(X(-21), 15.5, M.umbA); umbrella(X(-21), -15.5, M.umbB); umbrella(X(-34), 22, M.umbB); umbrella(X(-34), -22, M.umbA);
+    hotTub(X(-33.5), 16.5); hotTub(X(-33.5), -16.5);
+    crate(X(-30.5), 5.5); crate(X(-30.5), -5.5); crate(X(-29.2), 6.4, 1.0);
+    crate(X(-13.5), 15.5, 1.4); crate(X(-12.2), 16.4, 1.0); crate(X(-13.5), -15.5, 1.4);
+    snackBar(X(-23.5), 21); snackBar(X(-23.5), -21);
+    crate(X(-21), 7.5, 1.2); crate(X(-21), -7.5, 1.2);
+  }
+  bar(0, 13, 7); bar(0, -13, 7);
+  umbrella(-5.5, 20, M.umbA); umbrella(5.5, -20, M.umbA); umbrella(5.5, 20, M.umbB); umbrella(-5.5, -20, M.umbB);
+  chairs(-2.2, 23.6, 4, true); chairs(-2.2, -23.6, 4, true);
+  B.done();
+  scene.children.slice(mark).forEach(o => shipGroup.add(o));
+  const map = { obs: obstacles.slice(), towers: [], fog: [0xcfe7ff, 90, 340], extra: { noGround: false, pads: [], belts, water, downhill: true, sway: 0.55, skyBelow: 0x2a7fd0 } };
+  obstacles.length = 0; obstacles.push(...ARENA_MAP.obs); TOWERS.length = 0; TOWERS.push(...ARENA_MAP.towers);
+  return map;
+})();
+function animShip(dt) {
+  if (SHIP.waveTex) { SHIP.waveTex.offset.x += dt * 0.004; SHIP.waveTex.offset.y += dt * 0.002; }
+  if (SHIP.poolTex) { SHIP.poolTex.offset.x += dt * 0.05; }
+  if (SHIP.sea) { SHIP.sea.rotation.y = 0; SHIP.sea.rotation.x = -Math.PI / 2 + shipRoll(); }   // the sea tilts = the ship is rocking
+  if (SHIP.radar) SHIP.radar.rotation.y = clock * 1.5;
+}
+const MAPS = { arena: ARENA_MAP, forest: FOREST_MAP, jungle: JUNGLE_MAP, junkyard: JUNK_MAP, sky: SKY_MAP, skate: SKATE_MAP, mall: MALL_MAP, ship: SHIP_MAP };
 
 // =====================================================================
 //  COLLISION + LINE OF SIGHT
@@ -3005,7 +3207,7 @@ let currentMap = 'arena';
 function setMap(name) {
   const M = MAPS[name] || ARENA_MAP; currentMap = name;
   arenaGroup.visible = !MAPS[name] || name === 'arena'; forestGroup.visible = name === 'forest'; jungleGroup.visible = name === 'jungle'; junkGroup.visible = name === 'junkyard';
-  skyGroup.visible = name === 'sky'; skateGroup.visible = name === 'skate'; mallGroup.visible = name === 'mall';
+  skyGroup.visible = name === 'sky'; skateGroup.visible = name === 'skate'; mallGroup.visible = name === 'mall'; shipGroup.visible = name === 'ship';
   MX = M.extra || MX_NONE; if (typeof skyMat !== 'undefined') skyMat.uniforms.below.value.setHex(MX.skyBelow ?? 0x7d9466);
   if (name === 'mall') makeMannequins();
   obstacles.length = 0; obstacles.push(...M.obs); TOWERS.length = 0; TOWERS.push(...M.towers);
@@ -3135,10 +3337,10 @@ const G = {
 // =====================================================================
 const OUTFIT_NAMES = { camo: 'Woodsball Camo', operator: 'Tactical Operator', ghillie: 'Ghillie Sniper', runner: 'Lightweight Runner', retro: '90s Throwback', captain: 'Team Captain' };
 const MAP_OUTFITS = { forest: ['camo', 'operator', 'ghillie'], jungle: ['camo', 'operator', 'ghillie'], junkyard: ['operator', 'retro', 'runner'], arena: ['runner', 'retro', 'captain'],
-  sky: ['runner', 'retro', 'captain'], skate: ['retro', 'runner', 'captain'], mall: ['captain', 'runner', 'retro'] };
+  sky: ['runner', 'retro', 'captain'], skate: ['retro', 'runner', 'captain'], mall: ['captain', 'runner', 'retro'], ship: ['captain', 'retro', 'runner'] };
 // dirt-bike helmets (from helmets.js): CPUs take turns wearing these on each map, players wear Big Number
 const MAP_HELMETS = { forest: ['number', 'carbon'], jungle: ['number', 'carbon'], junkyard: ['factory', 'number'], arena: ['number', 'factory'],
-  sky: ['number', 'factory'], skate: ['factory', 'number'], mall: ['number', 'factory'] };
+  sky: ['number', 'factory'], skate: ['factory', 'number'], mall: ['number', 'factory'], ship: ['number', 'factory'] };
 const PLAYER_HELMET = 'number';
 const HELMET_CACHE = {};
 function addHelmet(head, id, team) {   // build each helmet once per team, then copy it (copies share shapes + paint)
@@ -5746,9 +5948,10 @@ function updatePlayer(p, dt, frozen) {
   if (p.slowT > 0) { p.slowT -= dt; inp.speed *= 0.45; } // frozen by a Frost Bomb
   if (fxOn(p, 'speed') && !inp.snap) inp.speed *= 1.5;   // Energy Drink
   if (p.carrying && !inp.snap) inp.speed *= CARRY_BOOST;
-  if (p.boostT > 0) { p.boostT -= dt; if (!inp.snap) inp.speed *= 1.6; }
+  if (p.boostT > 0) { p.boostT -= dt; if (!inp.snap) inp.speed *= 1.6; }   // Skate Park: zoomed down a ramp
   if (!inp.snap && game === 'tag' && p.team === 1) inp.speed *= 1.12;   // Splatters are a bit faster
-  if (!inp.snap && p.jugg) inp.speed *= 0.9;                           // the Juggernaut is a bit slower   // Skate Park: zoomed down a ramp
+  if (!inp.snap && p.jugg) inp.speed *= 0.9;                           // the Juggernaut is a bit slower
+  if (!inp.snap && p.inWater) inp.speed *= 0.6;                        // wading through the pool
   p.launchT = Math.max(0, (p.launchT || 0) - dt); p.padCd = Math.max(0, (p.padCd || 0) - dt);
   if (inp.jumpOff) {   // pushed off a ladder: fly backwards, and don't grab it again right away
     p.vel.set(inp.jumpOff.dx * 5.5, 0, inp.jumpOff.dz * 5.5); p.vy = 4.5; p.air = true; p.climbing = false;
@@ -5778,7 +5981,13 @@ function updatePlayer(p, dt, frozen) {
   p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
   if (MX.belts.length && !p.air) for (const b of MX.belts)   // Mega Mall: escalators carry you up
     if (p.pos.x > b.minX && p.pos.x < b.maxX && p.pos.z > b.minZ && p.pos.z < b.maxZ && p.pos.y > b.yMin) { p.pos.x += b.vx * dt; p.pos.z += b.vz * dt; break; }
+  if (MX.sway && !p.air) p.pos.z += Math.sin(clock * 0.55) * MX.sway * dt;   // Cruise Ship: the deck rocks, so you drift a little
   resolveCircle(p.pos, p.human ? 0.34 : 0.45); // humans are a bit slimmer so they slide past corners
+  if (MX.water && MX.water.length) {   // Cruise Ship: wading through the pool is slow (and splashy!)
+    const w = !p.air && p.pos.y < 0.3 && MX.water.some(z => p.pos.x > z.minX && p.pos.x < z.maxX && p.pos.z > z.minZ && p.pos.z < z.maxZ);
+    if (w && !p.inWater) { burst(p.pos.x, 0.45, p.pos.z, p.team, 14, 4, splashMat); sfx.splash(p.human ? 1 : volAt(p.pos.x, p.pos.z)); }
+    p.inWater = w;
+  }
   if (MX.noGround && !p.human && !p.air && floorAt(p.pos.x, p.pos.z, p.pos.y) < p.pos.y - 0.5) { p.pos.x = ox; p.pos.z = oz; }   // bots don't walk off the edge
   }
   // walk up stairs / stand on the tower, or fall if there's nothing under you
@@ -6266,6 +6475,12 @@ const r2 = v => Math.round(v * 100) / 100, v3 = v => [r2(v.x), r2(v.y), r2(v.z)]
 const netLive = () => !!(net.conn && net.conn.open && net.inMatch);
 const netShare = p => netLive() && !p.netCtl && (net.role === 'host' || p === humans[0]);   // things I should tell the other PC about
 function netSend(e) { if (net.conn && net.conn.open) net.q.push(e); }
+// Online: STUN finds a direct path between the two computers; TURN relays the game
+// when the networks block that (school/phone hotspot/other Wi-Fi), so any network works.
+const PEER_OPTS = { config: { iceServers: [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443'], username: 'openrelayproject', credential: 'openrelayproject' },
+] } };
 function loadPeerLib() {
   if (window.Peer) return Promise.resolve();
   if (net.libP) return net.libP;
@@ -6311,7 +6526,7 @@ async function hostGame() {
     const tryCode = tries => {
       if (net.role !== 'host') return;
       const code = Array.from({ length: 5 }, () => CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0]).join('');
-      const peer = new Peer(NET_PREFIX + code); net.peer = peer;
+      const peer = new Peer(NET_PREFIX + code, PEER_OPTS); net.peer = peer;
       peer.on('open', () => { if (net.peer !== peer) return; net.code = code; $('netCode').textContent = code; netMsg('Waiting for your friend to join…'); netMenuUI(); });
       peer.on('connection', c => {
         if (net.peer !== peer) return;
@@ -6336,11 +6551,11 @@ async function joinGame() {
   netReset(); net.role = 'guest'; net.code = code; netMsg('Connecting…'); updateNetBox();
   try { await loadPeerLib(); } catch (e) { net.role = null; netMsg("❌ Can't reach the internet. Check your Wi-Fi and try again.", 'bad'); updateNetBox(); return; }
   if (net.role !== 'guest') return;
-  const peer = new Peer(); net.peer = peer;
+  const peer = new Peer(undefined, PEER_OPTS); net.peer = peer;
   peer.on('open', () => {
     if (net.peer !== peer) return;
     wireConn(peer.connect(NET_PREFIX + code, { reliable: true }));
-    net.joinTimer = setTimeout(() => { if (net.peer === peer && !(net.conn && net.conn.open)) { netMsg('❌ No game found with that code. Check it and try again.', 'bad'); netReset(); updateNetBox(); } }, 9000);
+    net.joinTimer = setTimeout(() => { if (net.peer === peer && !(net.conn && net.conn.open)) { netMsg("❌ Couldn't link up with your friend. If the code is right, this network may be blocking online games. Try again, or try a different Wi-Fi.", 'bad'); netReset(); updateNetBox(); } }, 20000);   // (going through the relay can take a bit longer)
   });
   peer.on('error', err => { if (net.peer !== peer) return; netMsg('❌ ' + netErr(err), 'bad'); if (!(net.conn && net.conn.open)) { netReset(); updateNetBox(); } });
 }
@@ -6624,6 +6839,7 @@ function update(dt) {
   flags.forEach((f, i) => { f.rotation.y = (i ? Math.PI : 0) + Math.sin(clock * 2 + i) * 0.25; });
   if (skyGroup.visible) animSky(dt);
   if (mallGroup.visible) animMall(dt);
+  if (shipGroup.visible) animShip(dt);
   if (junkGroup.visible && JUNK.crane) {   // the junkyard crane slowly turns, its container swaying a little
     JUNK.crane.rotation.y = clock * 0.1; JUNK.hang.rotation.z = Math.sin(clock * 0.7) * 0.04; JUNK.hang.rotation.x = Math.sin(clock * 0.53) * 0.03;
   }
@@ -6714,7 +6930,7 @@ function updateCamera(h) {
     const bob = Math.sin(h.walk * 2) * 0.04 * Math.min(1, sp / 5);
     const mv = moveAmount(h);
     c.position.set(h.pos.x, h.visY + mv.eye + (h.move ? (h.move.type === 'vault' ? bob * (1 - h.move.arc) : 0) : bob), h.pos.z);
-    c.rotation.set(h.pitch, h.yaw, mv.tilt);
+    c.rotation.set(h.pitch, h.yaw, mv.tilt + (MX.sway ? shipRoll() * 0.45 : 0));   // Cruise Ship: your view rocks with the ship
   } else {
     // float up and look at where you got splatted
     c.position.x += (h.pos.x + Math.sin(h.yaw) * 4 - c.position.x) * 0.05;
