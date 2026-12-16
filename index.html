@@ -3574,10 +3574,14 @@ function armory(i) {
   try { a = JSON.parse(localStorage.getItem('paintballArmory' + i)) || a; } catch (e) {}
   a = a || { owned: ['starter'], equipped: 'starter' };
   if (!a.owned.includes('starter')) a.owned.unshift('starter');
-  if (a.admin) {   // an old save where the admin code unlocked everything forever: take the admin stuff back
+  // An old save where the admin code unlocked everything forever: take the admin stuff back.
+  // Old admin saves always start with the first 10 guns in shop order (no one buys ~75,000 points of guns in exactly that order).
+  const adminLeftover = !a.v && GUNS.slice(0, 10).every((g, k) => a.owned[k] === g.id);
+  if (a.admin || adminLeftover) {
     a.owned = ['starter']; a.slot4 = false; a.slots = ['starter', null, null, null]; delete a.admin;
-    try { localStorage.setItem('paintballArmory' + i, JSON.stringify(a)); } catch (e) {}
+    a.v = 2; try { localStorage.setItem('paintballArmory' + i, JSON.stringify(a)); } catch (e) {}
   }
+  a.v = 2;   // saves made from now on can't be old admin saves
   if (!a.slots) a.slots = [a.equipped || 'starter', null, null, null];   // the taskbar (loadout)
   while (a.slots.length < 4) a.slots.push(null);
   a.slots = a.slots.map(id => id && (GUN[id] || NADE[id]) && owns(a, id) ? id : null);
