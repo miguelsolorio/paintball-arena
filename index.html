@@ -3574,7 +3574,10 @@ function armory(i) {
   try { a = JSON.parse(localStorage.getItem('paintballArmory' + i)) || a; } catch (e) {}
   a = a || { owned: ['starter'], equipped: 'starter' };
   if (!a.owned.includes('starter')) a.owned.unshift('starter');
-  delete a.admin;   // admin from the code only lasts until you refresh (old saves kept it forever)
+  if (a.admin) {   // an old save where the admin code unlocked everything forever: take the admin stuff back
+    a.owned = ['starter']; a.slot4 = false; a.slots = ['starter', null, null, null]; delete a.admin;
+    try { localStorage.setItem('paintballArmory' + i, JSON.stringify(a)); } catch (e) {}
+  }
   if (!a.slots) a.slots = [a.equipped || 'starter', null, null, null];   // the taskbar (loadout)
   while (a.slots.length < 4) a.slots.push(null);
   a.slots = a.slots.map(id => id && (GUN[id] || NADE[id]) && owns(a, id) ? id : null);
