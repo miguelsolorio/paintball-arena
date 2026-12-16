@@ -81,6 +81,9 @@
   .tile.gunBtn .minis { display: flex; gap: 4px; }
   .lbRight .netBtns { flex-direction: column; } .lbRight .netBtns button { padding: 12px; }
   .lbRight .netStatus { margin: 0; font-size: 13px; }
+  #musicBox { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.06); border-radius: 12px; padding: 6px 8px; }
+  #musicBox button { margin: 0; padding: 4px 10px; font-size: 16px; flex: none; }
+  #musicName { flex: 1; font-size: 13px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lbBottom { grid-area: bottom; display: flex; align-items: flex-end; gap: 18px; }
   .lbMaps { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .mapCards button { position: relative; height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 2px solid rgba(255,255,255,.2); text-shadow: 0 2px 4px rgba(0,0,0,.6); }
@@ -432,6 +435,7 @@
     <div class="netBtns" id="rowOnline"><button id="hostBtn">🌐 Host a game</button><button id="joinBtn">🔗 Join a friend</button></div>
     <div class="netStatus hidden" id="netStatus"></div>
     <button class="tile small" id="setBtn"><span class="tl"><b>⚙️ Settings &amp; Controls</b></span><span class="ch">▸</span></button>
+    <div id="musicBox"><button id="musicBtn" title="Music on/off">🔊</button><span id="musicName">🎵 Click anywhere for music</span><button id="musicNext" title="Next song">⏭</button></div>
   </div>
   <div class="lbBottom">
     <div class="lbMaps" id="rowMap"><div class="lbHead">2 · PICK A MAP</div>
@@ -482,8 +486,8 @@
 <div id="adminBox" class="hidden">
   <div class="adminCard">
     <h2>🔑 Admin Code</h2>
-    <input id="adminInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">
-    <div class="adminMsg" id="adminMsg">Enter the 6-digit code</div>
+    <input id="adminInput" type="password" inputmode="numeric" maxlength="5" placeholder="•••••" autocomplete="off">
+    <div class="adminMsg" id="adminMsg">Enter the 5-digit code</div>
     <div class="adminRow"><button id="adminCancel">Cancel</button><button id="adminOk" class="ok">Enter</button></div>
   </div>
 </div>
@@ -638,6 +642,7 @@ function initAudio() {
   master = actx.createGain(); master.gain.value = 0.5; master.connect(actx.destination);
   noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  setTimeout(() => MUSIC.start(), 0);   // beats start once the sound is on
 }
 // Go quiet when you switch to another tab/window or pause the game
 let muted = false;
@@ -2227,6 +2232,110 @@ const JUNK_MAP = (() => {
 //   belts     - escalators that carry you up (Mega Mall)
 //   downhill  - going down a ramp gives you a speed boost (Skate Park)
 // =====================================================================
+// =====================================================================
+//  MUSIC: 20 beats (trap, rap, hype) made live by the computer, no song files!
+//  Each song has its own speed, key, drum pattern, 808 bass and melody.
+// =====================================================================
+const MUSIC = (() => {
+  const STYLES = {
+    trap: { bpm: [138, 150], swing: 0, kick: 'x.........x.....x..x......x.....', snare: '........x...............x.......', clap: '........x...............x.......', hat: 'roll', lead: ['square', 'triangle'], half: true },
+    rap:  { bpm: [84, 96], swing: 0.16, kick: 'x.....x...x.....x.....x..x......', snare: '....x.......x.......x.......x...', clap: '', hat: '8', lead: ['triangle', 'sine'], half: false },
+    hype: { bpm: [150, 162], swing: 0, kick: 'x.......x.x.....x.......x...x.x.', snare: '........x...............x.......', clap: '....x.......x.......x.......x...', hat: '16', lead: ['sawtooth', 'square'], half: true },
+  };
+  const SONGS = [
+    ['Paint Drip', 'trap'], ['Splat Season', 'hype'], ['Neon Boom Bap', 'rap'], ['808 Paintball', 'trap'], ['Red vs Blue', 'hype'],
+    ['Crown Me', 'rap'], ['Slime Time', 'trap'], ['No Respawn', 'hype'], ['Spray Can Flow', 'rap'], ['Juggernaut Walk', 'trap'],
+    ['Sky High', 'hype'], ['Back Alley Beats', 'rap'], ['Big Air', 'trap'], ['Capture That', 'hype'], ['Mall Rat', 'rap'],
+    ['Zip Line Drip', 'trap'], ['Final Round', 'hype'], ['Old School Splat', 'rap'], ['Boss Mode', 'trap'], ['Victory Lap', 'hype'],
+  ];
+  const SCALES = [[0, 2, 3, 5, 7, 8, 10], [0, 1, 3, 5, 7, 8, 10], [0, 2, 3, 5, 7, 8, 11]];   // minor, dark (phrygian), spooky (harmonic)
+  // build every song from its name, so it always sounds the same
+  const songs = SONGS.map(([name, style], i) => {
+    let s = 1234 + i * 7919; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const st = STYLES[style], scale = SCALES[i % 3], root = 33 + Math.floor(r() * 8);   // low A..E
+    const bpm = Math.round(st.bpm[0] + ((i * 7) % 11) / 10 * (st.bpm[1] - st.bpm[0]));   // every song a different speed
+    const prog = [0, [5, 3, 4][i % 3], [3, 6, 2][i % 3], [4, 5, 6][(i + 1) % 3]];   // chord roots (scale steps), one per bar
+    const mel = []; let deg = 4;   // a 2-bar melody that repeats
+    for (let k = 0; k < 32; k++) {
+      if (r() < (style === 'rap' ? 0.28 : 0.4)) { deg = Math.max(0, Math.min(9, deg + Math.round((r() - 0.5) * 4))); mel.push(deg); } else mel.push(null);
+    }
+    const bassRhythm = st.kick.split('').map((c, k) => c === 'x' || (style !== 'rap' && k % 8 === 7 && r() < 0.4));
+    return { name, style, bpm, scale, root, prog, mel, bassRhythm, wave: st.lead[i % 2], st };
+  });
+  let gain = null, songIdx = -1, step = 0, nextT = 0, timer = null, songT = 0, on = true, bar = 0;
+  try { on = localStorage.getItem('paintballMusic') !== 'off'; } catch (e) {}
+  const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+  const note = (S, d, oct = 0) => S.root + 12 * (oct + Math.floor(d / 7)) + S.scale[((d % 7) + 7) % 7];
+  function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); }
+  function osc(type, f, t, dur, vol, glideTo, out = gain) {
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + Math.min(dur, 0.12));
+    env(g, t, 0.005, vol, dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function hit(t, dur, vol, type, f, q = 1) {
+    const n = actx.createBufferSource(), fl = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf;
+    fl.type = type; fl.frequency.value = f; fl.Q.value = q; env(g, t, 0.002, vol, dur);
+    n.connect(fl).connect(g).connect(gain); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
+  }
+  let dist = null;
+  function play808(S, f, t, dur, glide) {   // big booming trap bass
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * (glide ? 1.5 : 1), t);
+    o.frequency.exponentialRampToValueAtTime(f, t + (glide ? 0.09 : 0.02)); env(g, t, 0.004, 0.55, dur);
+    o.connect(dist).connect(g).connect(gain); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function schedule(S, k, t) {
+    const sp = 60 / S.bpm / 4, b = Math.floor(k / 16) % 4, kk = k % 32, chord = S.prog[b];
+    const intro = bar < 2, drop = bar % 8 === 7 && kk >= 16;   // no drums for the intro, and a little break every 8 bars
+    if (!intro && !drop) {
+      if (S.st.kick[kk] === 'x') osc('sine', 150, t, 0.28, 0.9, 42);
+      if (S.st.snare[kk] === 'x') { hit(t, 0.18, 0.5, 'bandpass', 1800, 0.8); osc('triangle', 220, t, 0.08, 0.2, 120); }
+      if (S.st.clap[kk] === 'x') { hit(t, 0.12, 0.35, 'bandpass', 1300, 1.5); hit(t + 0.012, 0.15, 0.3, 'bandpass', 1300, 1.5); }
+      if (S.bassRhythm[kk]) play808(S, midi(note(S, chord, -1) + 12), t, S.style === 'rap' ? sp * 3 : sp * 6, S.style !== 'rap' && kk % 8 === 7);
+    }
+    // hi-hats (trap rolls speed up at the end of each bar)
+    const hh = S.st.hat;
+    if (hh === 'roll') { if (kk % 2 === 0) hit(t, 0.04, 0.16, 'highpass', 8000); if (kk % 16 >= 12) for (let q = 1; q < 3; q++) hit(t + q * sp / 3, 0.03, 0.1, 'highpass', 9000); }
+    else if (hh === '16') hit(t, 0.035, kk % 4 === 2 ? 0.2 : 0.11, 'highpass', 8500);
+    else if (kk % 2 === 0) hit(t, kk % 4 === 2 ? 0.08 : 0.05, 0.15, 'highpass', 7000);
+    // melody + a soft chord pad
+    const m = S.mel[kk];
+    if (m != null && !(intro && kk % 4)) osc(S.wave, midi(note(S, m + chord % 3, 2)), t, sp * (S.style === 'rap' ? 3 : 1.6), S.wave === 'sawtooth' ? 0.06 : 0.09);
+    if (kk % 16 === 0) [0, 2, 4].forEach(d => osc('triangle', midi(note(S, chord + d, 1)), t, sp * 15, 0.035));
+  }
+  function tick() {
+    if (!actx || songIdx < 0) return;
+    const S = songs[songIdx];
+    while (nextT < actx.currentTime + 0.15) {
+      const sp = 60 / S.bpm / 4, sw = step % 2 ? S.st.swing * sp : 0;
+      if (on) schedule(S, step, nextT + sw);
+      step++; if (step % 16 === 0) bar++;
+      nextT += sp;
+    }
+    songT += 0.025;
+    if (songT > 100) next();   // a new song every ~100 seconds
+    const want = !on ? 0 : state === 'menu' ? 0.5 : 0.22;   // quieter during matches so you hear the splats
+    if (Math.abs(gain.gain.value - want) > 0.01 && !gain._ramp) gain.gain.setTargetAtTime(want, actx.currentTime, 0.4);
+  }
+  function start() {
+    if (!actx || gain) return;
+    gain = actx.createGain(); gain.gain.value = 0; gain.connect(master);
+    dist = actx.createWaveShaper(); const c = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; c[i] = Math.tanh(x * 2.5); } dist.curve = c;
+    next(); timer = setInterval(tick, 25);
+  }
+  function next() {
+    let n; do n = (Math.random() * songs.length) | 0; while (n === songIdx && songs.length > 1);
+    pick(n);
+  }
+  function pick(n) { songIdx = n; step = 0; bar = 0; songT = 0; nextT = actx.currentTime + 0.1; showSong(); }
+  function showSong() {
+    const S = songs[songIdx], el = document.getElementById('musicName'); if (!el) return;
+    el.textContent = on ? `${{ trap: '🔊', rap: '🎤', hype: '🔥' }[S.style]} ${S.name}` : '🔇 Music off';
+    document.getElementById('musicBtn').textContent = on ? '🔊' : '🔇';
+  }
+  function toggle() { on = !on; try { localStorage.setItem('paintballMusic', on ? 'on' : 'off'); } catch (e) {} showSong(); }
+  return { start, next: () => { if (gain) next(); }, toggle, songs };
+})();
+
 const MX_NONE = { noGround: false, pads: [], belts: [], water: [], sway: 0, downhill: false, skyBelow: null };
 let MX = MX_NONE;
 let floorHit = null;   // the thing floorAt() found under your feet
@@ -6436,8 +6545,8 @@ $('shopGrid').addEventListener('click', e => {
 });
 const equippedGunFrom = a => a.slots.find(id => GUN[id]) || 'starter';
 // Admin code: unlocks every gun, every grenade and the 4th taskbar slot (for both players)
-const ADMIN_CODE = '485214';
-function openAdmin() { initAudio(); sfx.beep(false); $('adminInput').value = ''; $('adminMsg').className = 'adminMsg'; $('adminMsg').textContent = 'Enter the 6-digit code';
+const ADMIN_CODE = '11317';
+function openAdmin() { initAudio(); sfx.beep(false); $('adminInput').value = ''; $('adminMsg').className = 'adminMsg'; $('adminMsg').textContent = 'Enter the 5-digit code';
   $('adminBox').classList.remove('hidden'); setTimeout(() => $('adminInput').focus(), 30); }
 function closeAdmin() { $('adminBox').classList.add('hidden'); }
 function tryAdmin() {
@@ -7032,6 +7141,11 @@ addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
 
 goMenu();
 requestAnimationFrame(loop);
+</script>
+<script>
+$('musicBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); MUSIC.toggle(); });
+$('musicNext').addEventListener('click', e => { e.stopPropagation(); initAudio(); MUSIC.next(); });
+addEventListener('pointerdown', () => initAudio(), { once: true });
 </script>
 </body>
 </html>
