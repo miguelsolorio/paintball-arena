@@ -3574,6 +3574,7 @@ function armory(i) {
   try { a = JSON.parse(localStorage.getItem('paintballArmory' + i)) || a; } catch (e) {}
   a = a || { owned: ['starter'], equipped: 'starter' };
   if (!a.owned.includes('starter')) a.owned.unshift('starter');
+  delete a.admin;   // admin from the code only lasts until you refresh (old saves kept it forever)
   if (!a.slots) a.slots = [a.equipped || 'starter', null, null, null];   // the taskbar (loadout)
   while (a.slots.length < 4) a.slots.push(null);
   a.slots = a.slots.map(id => id && (GUN[id] || NADE[id]) && owns(a, id) ? id : null);
@@ -3581,9 +3582,11 @@ function armory(i) {
   return a;
 }
 function saveArmory(i, a) { armoryMem[i] = a; try { localStorage.setItem('paintballArmory' + i, JSON.stringify(a)); } catch (e) {} }
-// Admin: from the admin code (forever) or from beating the boss (5 hours). Admin = everything unlocked + 3 s grenade cooldowns
+// Admin: from the admin code (until you refresh the page) or from beating the boss (5 hours). Admin = everything unlocked + 3 s grenade cooldowns
+// Admin never adds anything to what you own: stuff you bought with points stays, admin stuff goes away on refresh
+let codeAdmin = false;
 function tempAdminOn() { try { return Number(localStorage.getItem('paintballAdminUntil')) > Date.now(); } catch (e) { return false; } }
-function isAdmin(a) { return !!a.admin || tempAdminOn(); }
+function isAdmin(a) { return codeAdmin || tempAdminOn(); }
 function owns(a, id) { return a.owned.includes(id) || isAdmin(a); }
 function hasSlot4(a) { return !!a.slot4 || isAdmin(a); }
 const loadout = i => { const a = armory(i); return a.slots.slice(0, hasSlot4(a) ? 4 : 3); };
@@ -6437,7 +6440,7 @@ $('shopGrid').addEventListener('click', e => {
   a.equipped = equippedGunFrom(a); saveArmory(i, a); renderShop();
 });
 const equippedGunFrom = a => a.slots.find(id => GUN[id]) || 'starter';
-// Admin code: unlocks every gun, every grenade and the 4th taskbar slot (for both players)
+// Admin code: unlocks every gun, every grenade and the 4th taskbar slot (for both players) until you refresh
 const ADMIN_CODES = ['485214', '11317'];   // either one works
 function openAdmin() { initAudio(); sfx.beep(false); $('adminInput').value = ''; $('adminMsg').className = 'adminMsg'; $('adminMsg').textContent = 'Enter the admin code';
   $('adminBox').classList.remove('hidden'); setTimeout(() => $('adminInput').focus(), 30); }
@@ -6445,8 +6448,8 @@ function closeAdmin() { $('adminBox').classList.add('hidden'); }
 function tryAdmin() {
   const msg = $('adminMsg'), card = $('adminBox').querySelector('.adminCard');
   if (ADMIN_CODES.includes($('adminInput').value.trim())) {
-    [0, 1].forEach(i => { const a = armory(i); a.owned = [...GUNS, ...GRENADES, ...SNACKS].map(g => g.id); a.slot4 = true; a.admin = true; saveArmory(i, a); });
-    msg.className = 'adminMsg good'; msg.textContent = '✔ Code accepted! Everything unlocked + 3-second grenade cooldowns!'; sfx.ding(); setTimeout(() => sfx.ding(), 180);
+    codeAdmin = true;   // only until the page is refreshed; your points and bought stuff aren't touched
+    msg.className = 'adminMsg good'; msg.textContent = '✔ Code accepted! Everything unlocked until you refresh!'; sfx.ding(); setTimeout(() => sfx.ding(), 180);
     setTimeout(() => { closeAdmin(); refreshGunButtons(); }, 1300);
   } else {
     msg.className = 'adminMsg bad'; msg.textContent = '✖ Wrong code'; sfx.beep(false);
