@@ -22,14 +22,15 @@ let actx=null,master,noiseBuf,state='menu';
 function initAudio(){ if(actx){actx.resume();return;} actx=new AudioContext(); master=actx.createGain(); master.gain.value=0.6; master.connect(actx.destination);
  noiseBuf=actx.createBuffer(1,actx.sampleRate,actx.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
 // =====================================================================
-//  MUSIC: 20 beats (trap, rap, hype) made live by the computer, no song files!
-//  Each song has its own speed, key, drum pattern, 808 bass and melody.
+//  MUSIC: 20 songs (trap, rap, hype) played live by the computer, no song files!
+//  Every song has real parts like a song: intro, verse, hook (chorus), break, outro.
+//  The hook melody repeats so it gets stuck in your head.
 // =====================================================================
 const MUSIC = (() => {
   const STYLES = {
-    trap: { bpm: [138, 150], swing: 0, kick: 'x.........x.....x..x......x.....', snare: '........x...............x.......', clap: '........x...............x.......', hat: 'roll', lead: ['square', 'triangle'], half: true },
-    rap:  { bpm: [84, 96], swing: 0.16, kick: 'x.....x...x.....x.....x..x......', snare: '....x.......x.......x.......x...', clap: '', hat: '8', lead: ['triangle', 'sine'], half: false },
-    hype: { bpm: [150, 162], swing: 0, kick: 'x.......x.x.....x.......x...x.x.', snare: '........x...............x.......', clap: '....x.......x.......x.......x...', hat: '16', lead: ['sawtooth', 'square'], half: true },
+    trap: { bpm: [136, 150], swing: 0, kick: ['x.........x.....', 'x......x..x.....'], snare: '........x.......', hat: 'trap', lead: 'bell', bass: '808' },
+    rap:  { bpm: [84, 96], swing: 0.14, kick: ['x.....x...x.....', 'x.........xx....'], snare: '....x.......x...', hat: 'boom', lead: 'keys', bass: 'sub' },
+    hype: { bpm: [150, 164], swing: 0, kick: ['x.....x.....x...', 'x.....x...x..x..'], snare: '........x.......', hat: 'drill', lead: 'pluck', bass: '808' },
   };
   const SONGS = [
     ['Paint Drip', 'trap'], ['Splat Season', 'hype'], ['Neon Boom Bap', 'rap'], ['808 Paintball', 'trap'], ['Red vs Blue', 'hype'],
@@ -37,92 +38,121 @@ const MUSIC = (() => {
     ['Sky High', 'hype'], ['Back Alley Beats', 'rap'], ['Big Air', 'trap'], ['Capture That', 'hype'], ['Mall Rat', 'rap'],
     ['Zip Line Drip', 'trap'], ['Final Round', 'hype'], ['Old School Splat', 'rap'], ['Boss Mode', 'trap'], ['Victory Lap', 'hype'],
   ];
-  const SCALES = [[0, 2, 3, 5, 7, 8, 10], [0, 1, 3, 5, 7, 8, 10], [0, 2, 3, 5, 7, 8, 11]];   // minor, dark (phrygian), spooky (harmonic)
-  // build every song from its name, so it always sounds the same
+  const MINOR = [0, 2, 3, 5, 7, 8, 10];
+  // chord progressions (scale steps) that sound good in trap/rap: i-VI-III-VII, i-iv-VI-V, ...
+  const PROGS = [[0, 5, 2, 6], [0, 3, 5, 4], [0, 5, 3, 4], [5, 6, 0, 0], [0, 6, 5, 6], [0, 2, 5, 4], [3, 0, 5, 6]];
+  // the song plan, 1 entry = 1 bar
+  const PLAN = [...'IIII', ...'VVVVVVVV', ...'HHHHHHHH', ...'VVVVVVVV', ...'HHHHHHHH', ...'BBBB', ...'HHHHHHHH', ...'OOOO'];
+  const RHYTHMS = ['x..x..x.x.......', 'x.x...x...x.x...', 'x..x..x...x..x..', '..x.x..x..x.x...', 'x...x.x.x...x...', 'x..x...x..x.x...'];
   const songs = SONGS.map(([name, style], i) => {
-    let s = 1234 + i * 7919; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    const st = STYLES[style], scale = SCALES[i % 3], root = 33 + Math.floor(r() * 8);   // low A..E
-    const bpm = Math.round(st.bpm[0] + ((i * 7) % 11) / 10 * (st.bpm[1] - st.bpm[0]));   // every song a different speed
-    const prog = [0, [5, 3, 4][i % 3], [3, 6, 2][i % 3], [4, 5, 6][(i + 1) % 3]];   // chord roots (scale steps), one per bar
-    const mel = []; let deg = 4;   // a 2-bar melody that repeats
-    for (let k = 0; k < 32; k++) {
-      if (r() < (style === 'rap' ? 0.28 : 0.4)) { deg = Math.max(0, Math.min(9, deg + Math.round((r() - 0.5) * 4))); mel.push(deg); } else mel.push(null);
-    }
-    const bassRhythm = st.kick.split('').map((c, k) => c === 'x' || (style !== 'rap' && k % 8 === 7 && r() < 0.4));
-    return { name, style, bpm, scale, root, prog, mel, bassRhythm, wave: st.lead[i % 2], st };
+    let s = 4242 + i * 7919; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const st = STYLES[style];
+    return {
+      name, style, st, bpm: Math.round(st.bpm[0] + ((i * 7) % 11) / 10 * (st.bpm[1] - st.bpm[0])),
+      root: 45 + ((i * 5) % 7),                    // the key of the song
+      prog: PROGS[i % PROGS.length],
+      rhythm: RHYTHMS[(i * 3) % RHYTHMS.length], // the hook's rhythm
+      shape: [0, 1, 2, 1, 0, 2, 3, 1].map(() => Math.floor(r() * 4)),   // which chord notes the hook uses
+      kick: st.kick[i % 2],
+    };
   });
-  let gain = null, songIdx = -1, step = 0, nextT = 0, timer = null, songT = 0, on = true, bar = 0;
+  let bus = null, verb = null, songIdx = -1, step = 0, nextT = 0, timer = null, on = true, loops = 0;
   try { on = localStorage.getItem('paintballMusic') !== 'off'; } catch (e) {}
-  const midi = n => 440 * Math.pow(2, (n - 69) / 12);
-  const note = (S, d, oct = 0) => S.root + 12 * (oct + Math.floor(d / 7)) + S.scale[((d % 7) + 7) % 7];
-  function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); }
-  function osc(type, f, t, dur, vol, glideTo, out = gain) {
-    const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
-    if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + Math.min(dur, 0.12));
-    env(g, t, 0.005, vol, dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+  const deg = (S, d) => S.root + 12 * Math.floor(d / 7) + MINOR[((d % 7) + 7) % 7];   // scale step -> note
+  function voice(type, f, t, dur, vol, { att = 0.005, cut = 0, q = 0.7, wet = 0, detune = 0, glideFrom = 0 } = {}) {
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.detune.value = detune;
+    o.frequency.setValueAtTime(glideFrom || f, t); if (glideFrom) o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let node = o; if (cut) { const fl = actx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = cut; fl.Q.value = q; node.connect(fl); node = fl; }
+    node.connect(g); g.connect(bus); if (wet) { const w = actx.createGain(); w.gain.value = wet; g.connect(w).connect(verb); }
+    o.start(t); o.stop(t + dur + 0.05);
   }
-  function hit(t, dur, vol, type, f, q = 1) {
+  function noiseHit(t, dur, vol, type, f, q = 1, wet = 0) {
     const n = actx.createBufferSource(), fl = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf;
-    fl.type = type; fl.frequency.value = f; fl.Q.value = q; env(g, t, 0.002, vol, dur);
-    n.connect(fl).connect(g).connect(gain); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
+    fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(fl).connect(g).connect(bus); if (wet) { const w = actx.createGain(); w.gain.value = wet; g.connect(w).connect(verb); }
+    n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
   }
-  let dist = null;
-  function play808(S, f, t, dur, glide) {   // big booming trap bass
-    const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * (glide ? 1.5 : 1), t);
-    o.frequency.exponentialRampToValueAtTime(f, t + (glide ? 0.09 : 0.02)); env(g, t, 0.004, 0.55, dur);
-    o.connect(dist).connect(g).connect(gain); o.start(t); o.stop(t + dur + 0.05);
+  // ---- the instruments ----
+  const kick = (t, v = 1) => { voice('sine', 48, t, 0.35, 0.9 * v, { glideFrom: 160 }); noiseHit(t, 0.015, 0.25 * v, 'highpass', 3000); };
+  const snare = (t, v = 1) => { noiseHit(t, 0.2, 0.45 * v, 'bandpass', 2200, 0.7, 0.25); voice('triangle', 190, t, 0.1, 0.25 * v, { glideFrom: 260 }); };
+  const clap = t => { for (const d of [0, 0.01, 0.022]) noiseHit(t + d, 0.14, 0.28, 'bandpass', 1500, 1.2, 0.3); };
+  const hat = (t, v) => noiseHit(t, 0.035, 0.14 * v, 'highpass', 9000);
+  const openHat = t => noiseHit(t, 0.28, 0.08, 'highpass', 7500);
+  function bass(S, n, t, dur, slide) {
+    if (S.st.bass === '808') voice('sine', hz(n), t, dur, 0.6, { att: 0.004, glideFrom: slide ? hz(n + 5) : 0 });
+    else { voice('sine', hz(n), t, dur, 0.5, { att: 0.01 }); voice('triangle', hz(n + 12), t, dur * 0.6, 0.08, { cut: 600 }); }
   }
-  function schedule(S, k, t) {
-    const sp = 60 / S.bpm / 4, b = Math.floor(k / 16) % 4, kk = k % 32, chord = S.prog[b];
-    const intro = bar < 2, drop = bar % 8 === 7 && kk >= 16;   // no drums for the intro, and a little break every 8 bars
-    if (!intro && !drop) {
-      if (S.st.kick[kk] === 'x') osc('sine', 150, t, 0.28, 0.9, 42);
-      if (S.st.snare[kk] === 'x') { hit(t, 0.18, 0.5, 'bandpass', 1800, 0.8); osc('triangle', 220, t, 0.08, 0.2, 120); }
-      if (S.st.clap[kk] === 'x') { hit(t, 0.12, 0.35, 'bandpass', 1300, 1.5); hit(t + 0.012, 0.15, 0.3, 'bandpass', 1300, 1.5); }
-      if (S.bassRhythm[kk]) play808(S, midi(note(S, chord, -1) + 12), t, S.style === 'rap' ? sp * 3 : sp * 6, S.style !== 'rap' && kk % 8 === 7);
+  function lead(S, n, t, dur, vol = 1) {
+    const f = hz(n);
+    if (S.st.lead === 'bell') { voice('sine', f, t, dur * 1.8, 0.12 * vol, { wet: 0.5 }); voice('sine', f * 2.01, t, dur * 0.7, 0.04 * vol, { wet: 0.5 }); }
+    else if (S.st.lead === 'keys') { voice('triangle', f, t, dur * 1.6, 0.11 * vol, { cut: 2200, wet: 0.35 }); voice('sine', f / 2, t, dur * 1.2, 0.05 * vol, { wet: 0.3 }); }
+    else { voice('sawtooth', f, t, dur, 0.05 * vol, { cut: 1800, q: 4, wet: 0.4, detune: -8 }); voice('sawtooth', f, t, dur, 0.05 * vol, { cut: 1800, q: 4, wet: 0.4, detune: 8 }); }
+  }
+  function pad(S, chordDeg, t, dur) {   // soft, warm chord in the background
+    for (const d of [0, 2, 4]) { const f = hz(deg(S, chordDeg + d) + 12);
+      voice('sawtooth', f, t, dur, 0.018, { att: 0.4, cut: 700, wet: 0.6, detune: -6 }); voice('sawtooth', f, t, dur, 0.018, { att: 0.4, cut: 700, wet: 0.6, detune: 6 }); }
+  }
+  // ---- play one 16th-note step ----
+  function playStep(S, k, t) {
+    const sp = 60 / S.bpm / 4, b = Math.floor(k / 16), kk = k % 16, sec = PLAN[b % PLAN.length], chord = S.prog[b % 4];
+    const drums = sec === 'V' || sec === 'H', full = sec === 'H';
+    const last = (b % 8 === 7 || b % 4 === 3 && sec === 'H') && kk >= 12;   // a little fill/pause at the end of phrases
+    if (kk === 0 && sec !== 'O' || kk === 0 && sec === 'O' && b % 4 === 0) pad(S, chord, t, sp * 16 * (sec === 'O' ? 4 : 1));
+    if (drums) {
+      if (S.kick[kk] === 'x' && !last) kick(t);
+      if (S.st.snare[kk] === 'x') { snare(t); if (full || S.style !== 'rap') clap(t); }
+      const h = S.st.hat;
+      if (h === 'trap') { if (kk % 2 === 0) hat(t, kk % 4 ? 0.6 : 1); if (full && kk >= 12 && b % 2) { hat(t + sp / 3, 0.5); hat(t + sp * 2 / 3, 0.5); } }
+      else if (h === 'drill') { if ([0, 3, 6, 8, 11, 14].includes(kk)) hat(t, 1); if (full && kk === 10) openHat(t); }
+      else if (kk % 2 === 0) { hat(t, kk % 4 === 2 ? 1 : 0.6); if (kk === 14) openHat(t); }
+      // bass follows the kick and the chord
+      if (S.kick[kk] === 'x' && !last) bass(S, deg(S, chord) - 12, t, sp * (S.style === 'rap' ? 3 : 5), S.st.bass === '808' && kk === 10);
+    } else if (sec === 'B' && kk % 4 === 0) hat(t, 0.4);
+    // the melody: the catchy hook in the chorus, a quieter version in the verses and intro
+    if (S.rhythm[kk] === 'x') {
+      const n = S.shape[(kk >> 1) % 8], chordTone = [0, 2, 4, 7][n] + chord;
+      const phrase = b % 4 === 3 && kk >= 8 ? 1 : 0;   // the 4th bar answers the first 3
+      const note = deg(S, chordTone + phrase) + 12;
+      if (full || sec === 'B' || sec === 'I') lead(S, note, t, sp * 2, sec === 'I' ? 0.6 : 1);
+      else if (sec === 'V' && kk % 8 === 0) lead(S, note, t, sp * 3, 0.55);
     }
-    // hi-hats (trap rolls speed up at the end of each bar)
-    const hh = S.st.hat;
-    if (hh === 'roll') { if (kk % 2 === 0) hit(t, 0.04, 0.16, 'highpass', 8000); if (kk % 16 >= 12) for (let q = 1; q < 3; q++) hit(t + q * sp / 3, 0.03, 0.1, 'highpass', 9000); }
-    else if (hh === '16') hit(t, 0.035, kk % 4 === 2 ? 0.2 : 0.11, 'highpass', 8500);
-    else if (kk % 2 === 0) hit(t, kk % 4 === 2 ? 0.08 : 0.05, 0.15, 'highpass', 7000);
-    // melody + a soft chord pad
-    const m = S.mel[kk];
-    if (m != null && !(intro && kk % 4)) osc(S.wave, midi(note(S, m + chord % 3, 2)), t, sp * (S.style === 'rap' ? 3 : 1.6), S.wave === 'sawtooth' ? 0.06 : 0.09);
-    if (kk % 16 === 0) [0, 2, 4].forEach(d => osc('triangle', midi(note(S, chord + d, 1)), t, sp * 15, 0.035));
   }
   function tick() {
     if (!actx || songIdx < 0) return;
     const S = songs[songIdx];
     while (nextT < actx.currentTime + 0.15) {
-      const sp = 60 / S.bpm / 4, sw = step % 2 ? S.st.swing * sp : 0;
-      if (on) schedule(S, step, nextT + sw);
-      step++; if (step % 16 === 0) bar++;
+      const sp = 60 / S.bpm / 4;
+      if (on) playStep(S, step, nextT + (step % 2 ? S.st.swing * sp : 0));
+      step++;
+      if (step >= PLAN.length * 16) { step = 0; if (++loops >= 1) { next(); return; } }   // the song ends: play another
       nextT += sp;
     }
-    songT += 0.025;
-    if (songT > 100) next();   // a new song every ~100 seconds
-    const want = !on ? 0 : state === 'menu' ? 0.5 : 0.22;   // quieter during matches so you hear the splats
-    if (Math.abs(gain.gain.value - want) > 0.01 && !gain._ramp) gain.gain.setTargetAtTime(want, actx.currentTime, 0.4);
+    const want = !on ? 0 : state === 'menu' ? 0.55 : 0.25;   // quieter during matches so you hear the splats
+    bus.gain.setTargetAtTime(want, actx.currentTime, 0.4);
   }
   function start() {
-    if (!actx || gain) return;
-    gain = actx.createGain(); gain.gain.value = 0; gain.connect(master);
-    dist = actx.createWaveShaper(); const c = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; c[i] = Math.tanh(x * 2.5); } dist.curve = c;
+    if (!actx || bus) return;
+    const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(master);
+    bus = actx.createGain(); bus.gain.value = 0; bus.connect(comp);
+    verb = actx.createConvolver();   // a little room echo so it sounds less "computer-y"
+    const len = actx.sampleRate * 1.8, ir = actx.createBuffer(2, len, actx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    verb.buffer = ir; const vg = actx.createGain(); vg.gain.value = 0.35; verb.connect(vg).connect(bus);
     next(); timer = setInterval(tick, 25);
   }
-  function next() {
-    let n; do n = (Math.random() * songs.length) | 0; while (n === songIdx && songs.length > 1);
-    pick(n);
-  }
-  function pick(n) { songIdx = n; step = 0; bar = 0; songT = 0; nextT = actx.currentTime + 0.1; showSong(); }
+  function next() { let n; do n = (Math.random() * songs.length) | 0; while (n === songIdx && songs.length > 1); pick(n); }
+  function pick(n) { songIdx = n; step = 0; loops = 0; nextT = actx.currentTime + 0.1; showSong(); }
   function showSong() {
     const S = songs[songIdx], el = document.getElementById('musicName'); if (!el) return;
     el.textContent = on ? `${{ trap: '🔊', rap: '🎤', hype: '🔥' }[S.style]} ${S.name}` : '🔇 Music off';
-    document.getElementById('musicBtn').textContent = on ? '🔊' : '🔇';
+    const b = document.getElementById('musicBtn'); if (b) b.textContent = on ? '🔊' : '🔇';
   }
   function toggle() { on = !on; try { localStorage.setItem('paintballMusic', on ? 'on' : 'off'); } catch (e) {} showSong(); }
-  return { start, next: () => { if (gain) next(); }, toggle, songs, play: n => { start(); on = true; pick(n); }, stop: () => { on = false; }, now: () => songIdx };
+  return { start, next: () => { if (bus) next(); }, toggle, songs,
+    play: n => { start(); on = true; pick(n); }, stop: () => { on = false; }, now: () => songIdx };
 })();
 
 
